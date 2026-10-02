@@ -35,8 +35,6 @@ This log tracks regression verification across each phase of the systematic stab
 * Verification:
   - `pytest tests/test_database.py`: 5 passed in 0.13s.
   - Multi-threaded concurrency stress test (burst writer + obs writer + polling reader) completed with 0 errors.
-  - Verified path resolution from both repo root and `skytracker_onboard/`.
-
 ## Phase 3 — SDR Resource Management (BUG-009)
 * Status: PASS
 * Actions:
@@ -48,3 +46,17 @@ This log tracks regression verification across each phase of the systematic stab
 * Verification:
   - `pytest tests/test_sdr_manager.py`: 3 passed in 3.05s.
   - `api.py` syntax and import checks passed.
+
+## Phase 4 — GSM Pipeline Repair (BUG-001)
+* Status: PASS
+* Actions:
+  - Fixed `scan-and-livemon.py`: eliminated `force_clear_port(4733)` which was killing `simple_IMSI-catcher.py`. Configured livemon internal server port to 4720 (`--serverport=4720`) and collector destination to `127.0.0.1:4733` (`--collector=127.0.0.1 --collectorport=4733`).
+  - Fixed `simple_IMSI-catcher.py`: bound native UDP listener explicitly to `127.0.0.1:4733` with 4MB socket buffer.
+  - Added robust payload length and boundary validation in `extract_imsi_payload` to prevent IndexError and unpacking exceptions on malformed GSMTAP packets.
+  - Created automated test suite `tests/test_gsm_pipeline.py`.
+* Verification:
+  - `pytest tests/test_gsm_pipeline.py`: 4 passed in 0.20s.
+  - Synthetic BCCH cell identity decoding verified.
+  - UDP loopback packet transmission and reception verified.
+  - Overall test suite: 12 passed.
+

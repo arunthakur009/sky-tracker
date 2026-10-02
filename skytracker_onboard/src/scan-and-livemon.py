@@ -113,13 +113,14 @@ def execute_monitor_workflow(opts=None):
     if opts is None:
         (opts, _) = setup_cli().parse_args()
 
-    # Bulletproof port clearing for the scanner's reporting port (4733)
-    print(f"[*] Preparing radio resources (Clearing port 4733)...")
-    force_clear_port(4733)
+    # Collector port where simple_IMSI-catcher listens
+    collector_port = 4733
+    livemon_server_port = 4720
+
+    # Ensure livemon internal server port is clear without touching catcher port 4733
+    print(f"[*] Preparing radio resources (Clearing internal livemon port {livemon_server_port})...")
+    force_clear_port(livemon_server_port)
     
-    # Final check
-    if is_port_busy(4733):
-        print("CRITICAL: Could not clear port 4733. Scanner may fail.")
     stations = discover_gsm_frequencies()
     print(f"[*] Sweep complete. Found {len(stations)} active frequencies.")
     
@@ -131,10 +132,19 @@ def execute_monitor_workflow(opts=None):
         if not opts.rotate:
             print(f"[*] Attaching to {len(freqs_to_monitor)} strongest GSM base stations.")
             process_pool = []
-            base_port = 4733
+            base_port = livemon_server_port
             for freq in freqs_to_monitor:
-                print(f" -> Launching optimized livemon on {freq} Hz | Port: {base_port}")
-                cmd = ["grgsm_livemon_headless", "-s", "1000000", f"--serverport={base_port}", f"--args=rtl=0", f"--gain=15", "-f", str(freq)]
+                print(f" -> Launching livemon on {freq} Hz | Collector: 127.0.0.1:{collector_port} | Server: {base_port}")
+                cmd = [
+                    "grgsm_livemon_headless",
+                    "-s", "1000000",
+                    "--collector=127.0.0.1",
+                    f"--collectorport={collector_port}",
+                    f"--serverport={base_port}",
+                    "--args=rtl=0",
+                    "--gain=15",
+                    "-f", str(freq)
+                ]
                 process_pool.append(subprocess.Popen(cmd))
                 base_port += 1
             try:
@@ -147,8 +157,17 @@ def execute_monitor_workflow(opts=None):
             current_idx = 0
             while True:
                 freq = freqs_to_monitor[current_idx]
-                print(f"\n[*] [HOpping] Switching to Tower: {freq} Hz (Standard 1.0M Rate)")
-                cmd = ["grgsm_livemon_headless", "-s", "1000000", "--serverport=4733", "--args=rtl=0", "--gain=15", "-f", str(freq)]
+                print(f"\n[*] [Hopping] Switching to Tower: {freq} Hz (Collector: 127.0.0.1:{collector_port})")
+                cmd = [
+                    "grgsm_livemon_headless",
+                    "-s", "1000000",
+                    "--collector=127.0.0.1",
+                    f"--collectorport={collector_port}",
+                    f"--serverport={livemon_server_port}",
+                    "--args=rtl=0",
+                    "--gain=15",
+                    "-f", str(freq)
+                ]
                 
                 proc = subprocess.Popen(cmd)
                 try:
