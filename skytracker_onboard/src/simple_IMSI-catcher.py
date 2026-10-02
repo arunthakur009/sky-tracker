@@ -119,16 +119,15 @@ class ImsiMonitor:
             self.operator = f"Unknown MNC {mnc_val}"
 
     def setup_sqlite(self, filepath):
-        import sqlite3
+        import os
+        import sys
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if base_dir not in sys.path:
+            sys.path.insert(0, base_dir)
+        import database
         print(f"[*] Attaching local SQLite Database: {filepath}")
-        self.sqlite_conn = sqlite3.connect(filepath)
-        self.sqlite_conn.text_factory = str
-        self.sqlite_conn.execute(
-            "CREATE TABLE IF NOT EXISTS observations("
-            "stamp datetime, tmsi1 text, tmsi2 text, imsi text, "
-            "imsicountry text, imsibrand text, imsioperator text, "
-            "mcc integer, mnc integer, lac integer, cell integer);"
-        )
+        database.init_db(filepath)
+        self.sqlite_conn = database.get_connection(filepath)
 
     def setup_txt_log(self, filepath):
         with open(filepath, "w") as f_out:

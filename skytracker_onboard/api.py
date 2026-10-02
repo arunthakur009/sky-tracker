@@ -28,6 +28,7 @@ class RefreshLogFilter(logging.Filter):
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Starting SkyTracker API...")
+    database.init_db(DB_FILE)
     # Start background telemetry engine to decouple DB from HTTP UI
     asyncio.create_task(update_telemetry_loop())
     try:
@@ -56,7 +57,8 @@ processes = {
     "gsm_node": None
 }
 
-DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), "skytracker_imsis.db"))
+import database
+DB_FILE = database.DB_FILE
 PYTHON_PATH = sys.executable
 SDR_LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
 os.makedirs(SDR_LOG_DIR, exist_ok=True)
@@ -91,18 +93,36 @@ async def update_telemetry_loop():
                     new_status[name] = "stopped"
             telemetry_data["status"] = new_status
 
-            # 2. Fetch DB Data (latest 50 IMSIs and 5 Bursts)
+            # 2. Fetch DB Data (latest 50 IMSIs, 5 Bursts, and aggregate metrics)
             if os.path.exists(DB_FILE):
-                async with aiosqlite.connect(DB_FILE) as db:
-                    db.row_factory = aiosqlite.Row
-                    
+                db = await database.get_async_connection(DB_FILE)
+                try:
                     cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT 50")
                     telemetry_data["imsis"] = [dict(row) for row in await cursor.fetchall()]
                     
                     try:
                         cursor = await db.execute("SELECT * FROM rf_bursts ORDER BY timestamp DESC LIMIT 5")
                         telemetry_data["bursts"] = [dict(row) for row in await cursor.fetchall()]
-                    except: pass
+                    except Exception:
+                        pass
+
+                    # Aggregate counts for UI metrics
+                    try:
+                        c1 = await db.execute("SELECT COUNT(*) FROM observations")
+                        total_obs = (await c1.fetchone())[0]
+                        c2 = await db.execute("SELECT COUNT(DISTINCT imsi) FROM observations WHERE imsi IS NOT NULL AND imsi != ''")
+                        unique_imsis = (await c2.fetchone())[0]
+                        c3 = await db.execute("SELECT COUNT(DISTINCT tmsi1) FROM observations WHERE tmsi1 IS NOT NULL AND tmsi1 != ''")
+                        unique_tmsis = (await c3.fetchone())[0]
+                        telemetry_data["metrics"] = {
+                            "total_observations": total_obs,
+                            "unique_imsis": unique_imsis,
+                            "unique_tmsis": unique_tmsis
+                        }
+                    except Exception:
+                        pass
+                finally:
+                    await db.close()
         except Exception as e:
             print(f"Telemetry loop error: {e}")
         
@@ -275,12 +295,13 @@ async def get_imsis(limit: int = 100):
         return {"imsis": []}
 
     try:
-        async with aiosqlite.connect(DB_FILE) as db:
-            db.row_factory = aiosqlite.Row
+        db = await database.get_async_connection(DB_FILE)
+        try:
             cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT ?", (limit,))
             rows = await cursor.fetchall()
-            # Convert rows to dict
             return {"imsis": [dict(row) for row in rows]}
+        finally:
+            await db.close()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -291,13 +312,14 @@ async def get_bursts(limit: int = 10):
         return {"bursts": []}
 
     try:
-        async with aiosqlite.connect(DB_FILE) as db:
-            db.row_factory = aiosqlite.Row
+        db = await database.get_async_connection(DB_FILE)
+        try:
             cursor = await db.execute("SELECT * FROM rf_bursts ORDER BY timestamp DESC LIMIT ?", (limit,))
             rows = await cursor.fetchall()
             return {"bursts": [dict(row) for row in rows]}
+        finally:
+            await db.close()
     except Exception as e:
-        # If table doesn't exist yet, just return empty list
         if "no such table" in str(e).lower():
             return {"bursts": []}
         raise HTTPException(status_code=500, detail=str(e))

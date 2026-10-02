@@ -28,30 +28,27 @@ logging.basicConfig(
     format='%(asctime)s [%(levelname)s] %(message)s'
 )
 logger = logging.getLogger("gsm_node")
+import os
+import sys
 
-DB_FILE = "skytracker_imsis.db"
+# Ensure parent directory is in sys.path for database module
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from database import DB_FILE, get_connection, init_db as init_shared_db
 
 def init_db():
-    conn = sqlite3.connect(DB_FILE)
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS rf_bursts("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT,"
-        "timestamp DATETIME,"
-        "frequency REAL,"
-        "rssi REAL"
-        ");"
-    )
-    conn.commit()
-    conn.close()
+    init_shared_db(DB_FILE)
 
 def log_burst_to_db(freq, rssi):
     try:
-        conn = sqlite3.connect(DB_FILE)
-        conn.execute(
-            "INSERT INTO rf_bursts (timestamp, frequency, rssi) VALUES (?, ?, ?)",
-            (datetime.datetime.now().isoformat(), freq, rssi)
-        )
-        conn.commit()
+        conn = get_connection(DB_FILE)
+        with conn:
+            conn.execute(
+                "INSERT INTO rf_bursts (timestamp, frequency, rssi) VALUES (?, ?, ?)",
+                (datetime.datetime.now().isoformat(), freq, rssi)
+            )
         conn.close()
         print(f"[*] Successfully logged RF Burst to SQLite: {freq} MHz | RSSI: {rssi}")
     except Exception as e:
