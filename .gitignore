@@ -1,0 +1,41 @@
+# Virtual environments
+venv/
+.venv/
+env/
+skytracker_onboard/venv/
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Databases & SQLite temporary files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Application logs
+logs/*.log
+logs/*.jsonl
+skytracker_onboard/logs/*.log
+skytracker_onboard/logs/*.jsonl
+*.pid
+
+# Systemd local unit overrides
+*.service.d/
+
+# Distribution & build artifacts
+build/
+dist/
+*.egg-info/
+
+# OS and Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*~
