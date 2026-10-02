@@ -36,7 +36,9 @@ async def lifespan(app: FastAPI):
     except RuntimeError as e:
         print(f"WARNING: {e}")
     yield
-    # Cleanup on shutdown could go here if needed
+    # Cleanup on shutdown: ensure all SDR hardware locks are released
+    print("Shutting down SkyTracker API...")
+    await sdr_manager.stop_all()
 
 app = FastAPI(title="SkyTracker Unified Downlink API", version="1.0.0", lifespan=lifespan)
 
@@ -50,48 +52,39 @@ app.add_middleware(
 
 DASHBOARD_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'web_dashboard'))
 
-# Process state
-processes = {
-    "scan_livemon": None,
-    "imsi_catcher": None,
-    "gsm_node": None
-}
-
 import database
+from sdr_manager import SDRManager, SDRMode
+
 DB_FILE = database.DB_FILE
 PYTHON_PATH = sys.executable
+sdr_manager = SDRManager()
+
 SDR_LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
 os.makedirs(SDR_LOG_DIR, exist_ok=True)
-
-# Keep log file handles alive globally so GC doesn't close them
-_open_log_handles = []
-
-def get_process_log_fd(process_name: str):
-    """Open a dedicated per-process log file to prevent output interleaving."""
-    log_path = os.path.join(SDR_LOG_DIR, f"{process_name}.log")
-    fh = open(log_path, "a", buffering=1)  # Line-buffered, never interleaves
-    _open_log_handles.append(fh)  # Prevent garbage collection
-    return fh
 
 # UI Telemetry Cache (Updated in background to save CPU)
 telemetry_data = {
     "status": {},
+    "mode": "IDLE",
+    "sdr_locked": False,
     "imsis": [],
-    "bursts": []
+    "bursts": [],
+    "metrics": {
+        "total_observations": 0,
+        "unique_imsis": 0,
+        "unique_tmsis": 0
+    }
 }
 
 async def update_telemetry_loop():
     """Background task to fetch data from DB safely without freezing the SDR."""
     while True:
         try:
-            # 1. Update Process Status
-            new_status = {}
-            for name, proc in processes.items():
-                if proc is not None:
-                    new_status[name] = "running" if proc.poll() is None else "stopped"
-                else:
-                    new_status[name] = "stopped"
-            telemetry_data["status"] = new_status
+            # 1. Update Process Status & Mode
+            mgr_status = sdr_manager.get_status()
+            telemetry_data["status"] = mgr_status["processes"]
+            telemetry_data["mode"] = mgr_status["mode"]
+            telemetry_data["sdr_locked"] = mgr_status["sdr_locked"]
 
             # 2. Fetch DB Data (latest 50 IMSIs, 5 Bursts, and aggregate metrics)
             if os.path.exists(DB_FILE):
@@ -142,122 +135,31 @@ def check_dependencies():
 
 @app.get("/api/status")
 async def get_status():
-    """Check the status of the SDR tracking processes."""
-    status = {}
-    try:
-        for name, proc in processes.items():
-            if proc is not None:
-                try:
-                    is_running = proc.poll() is None
-                    status[name] = "running" if is_running else "stopped"
-                except Exception:
-                    status[name] = "error"
-            else:
-                status[name] = "stopped"
-    except Exception as e:
-        print(f"Error in /status: {e}")
-    return {"status": status}
-
-async def confirm_cleanup():
-    """Aggressively ensure no SDR processes are lingering."""
-    # 1. Managed process groups
-    for name, proc in processes.items():
-        if proc is not None and proc.poll() is None:
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            except: pass
-            processes[name] = None
-    
-    # 2. Aggressive system-wide nuclear reset (ensures no root-level orphans)
-    subprocess.run(["bash", os.path.join(os.path.dirname(__file__), "reset_sdr.sh")], capture_output=True)
-    
-    await asyncio.sleep(3) # Extra time for USB kernel drivers to release the stick
+    """Check the status of the SDR tracking processes and state machine."""
+    mgr_status = sdr_manager.get_status()
+    return {
+        "status": mgr_status["processes"],
+        "mode": mgr_status["mode"],
+        "sdr_locked": mgr_status["sdr_locked"]
+    }
 
 @app.post("/api/start/imsi")
 async def start_imsi_tracking():
     """Start IMSI Catching mode with dynamic tower hopping."""
-    await confirm_cleanup()
-    
-    await asyncio.sleep(1) # Give hardware time to reset
-
-    # 2. Start scan-and-livemon WITH rotation (-r)
     try:
-        scan_script = os.path.join(os.path.dirname(__file__), "src/scan-and-livemon.py")
-        print(f"Starting Phased Tracking: {scan_script}")
-        
-        # Each process gets its OWN log file — prevents interleaved output
-        log_fh = get_process_log_fd("scan_livemon")
-        processes["scan_livemon"] = subprocess.Popen(
-            [PYTHON_PATH, "-u", scan_script, "-r"],
-            start_new_session=True,
-            stdout=log_fh,
-            stderr=log_fh
-        )
-        
-        # Immediate health check
-        await asyncio.sleep(1)
-        if processes["scan_livemon"].poll() is not None:
-            raise RuntimeError(f"Scanner died instantly. Check terminal for error.")
-            
+        res = await sdr_manager.start_imsi_pipeline(db_path=DB_FILE, rotate=True)
+        return res
     except Exception as e:
-        print(f"Error starting phased tracker: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
-    # 3. Start simple_IMSI-catcher.py
-    try:
-        if processes["imsi_catcher"] is None or processes["imsi_catcher"].poll() is not None:
-            catcher_script = os.path.join(os.path.dirname(__file__), "src/simple_IMSI-catcher.py")
-            print(f"Starting Catcher: {catcher_script}")
-            
-            # Dedicated log file for the catcher — no interleaving with scanner
-            log_fh = get_process_log_fd("imsi_catcher")
-            processes["imsi_catcher"] = subprocess.Popen(
-                [PYTHON_PATH, "-u", catcher_script, "-a", "-w", DB_FILE],
-                start_new_session=True,
-                stdout=log_fh,
-                stderr=log_fh
-            )
-            
-            # Immediate health check
-            await asyncio.sleep(1)
-            if processes["imsi_catcher"].poll() is not None:
-                print("WARNING: Catcher died instantly. Check permissions.")
-    except Exception as e:
-        print(f"Error starting catcher: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-    return {"message": "SkyTracker Phased Mode started (Scanning -> Hopping active)"}
 
 @app.post("/api/start/node")
 async def start_node_tracking():
-    """Start GSM Node mode (spectrum scanning)."""
-    # 1. Stop IMSI scanner & livemons to free hardware
-    if processes["scan_livemon"] is not None and processes["scan_livemon"].poll() is None:
-        print("Stopping IMSI scanner/livemon...")
-        processes["scan_livemon"].terminate()
-        processes["scan_livemon"] = None
-    
-    # Aggressively clean up any gr-gsm child processes
-    subprocess.run(["pkill", "-f", "grgsm_livemon_headless"], capture_output=True)
-    await asyncio.sleep(1)
-
-    # 2. Start gsm_node.py
+    """Start GSM Node mode (spectrum sweeping)."""
     try:
-        if processes["gsm_node"] is None or processes["gsm_node"].poll() is not None:
-            node_script = os.path.join(os.path.dirname(__file__), "src/gsm_node.py")
-            print(f"Starting gsm_node.py: {node_script}")
-            log_fh = get_process_log_fd("gsm_node")
-            processes["gsm_node"] = subprocess.Popen(
-                [PYTHON_PATH, "-u", node_script],
-                start_new_session=True,
-                stdout=log_fh,
-                stderr=log_fh
-            )
+        res = await sdr_manager.start_spectrum_node()
+        return res
     except Exception as e:
-        print(f"Error starting GSM Node: {e}")
         raise HTTPException(status_code=500, detail=f"Node failed to start: {e}")
-
-    return {"message": "GSM Node started (IMSI Tracking stopped)"}
 
 @app.post("/api/start")
 async def start_tracking():
@@ -267,26 +169,8 @@ async def start_tracking():
 @app.post("/api/stop")
 async def stop_tracking():
     """Stop all tracking processes cleanly."""
-    stopped = []
-    
-    # Kill managed processes and their entire process groups
-    for name, proc in processes.items():
-        if proc is not None and proc.poll() is None:
-            try:
-                # Deep cleanup: kill the whole process group
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                stopped.append(name)
-            except Exception as e:
-                print(f"Error killing process group {name}: {e}")
-                proc.terminate() # Fallback
-            processes[name] = None
-    
-    # Aggressive cleanup of any remaining orphaned subprocesses
-    subprocess.run(["pkill", "-9", "-f", "grgsm_livemon_headless"], capture_output=True)
-    subprocess.run(["pkill", "-9", "-f", "grgsm_scanner"], capture_output=True)
-    subprocess.run(["pkill", "-9", "-f", "rtl_power"], capture_output=True)
-    
-    await asyncio.sleep(2) # Cooldown to release hardware
+    await sdr_manager.stop_all()
+    return {"message": "All SDR tracking processes stopped cleanly."}
 
 @app.get("/api/data/imsis")
 async def get_imsis(limit: int = 100):

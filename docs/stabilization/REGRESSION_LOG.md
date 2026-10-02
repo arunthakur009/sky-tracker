@@ -36,3 +36,15 @@ This log tracks regression verification across each phase of the systematic stab
   - `pytest tests/test_database.py`: 5 passed in 0.13s.
   - Multi-threaded concurrency stress test (burst writer + obs writer + polling reader) completed with 0 errors.
   - Verified path resolution from both repo root and `skytracker_onboard/`.
+
+## Phase 3 — SDR Resource Management (BUG-009)
+* Status: PASS
+* Actions:
+  - Created `skytracker_onboard/sdr_manager.py` enforcing single-SDR mutual exclusion and a defined state machine (`IDLE`, `SPECTRUM_SWEEPING`, `GSM_SCANNING`, `GSM_LIVEMON`, `IMSI_PIPELINE`, `STOPPING`).
+  - Implemented preemption: starting a new mode automatically terminates any active mode first, releases hardware, and waits for settling.
+  - Implemented shutdown hooks: API lifespan calls `sdr_manager.stop_all()` to ensure no background radio processes are orphaned on exit.
+  - Integrated `sdr_manager` into `api.py` (`/api/status`, `/api/start/imsi`, `/api/start/node`, `/api/stop`).
+  - Added automated test suite `tests/test_sdr_manager.py`.
+* Verification:
+  - `pytest tests/test_sdr_manager.py`: 3 passed in 3.05s.
+  - `api.py` syntax and import checks passed.
