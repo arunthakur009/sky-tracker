@@ -60,3 +60,13 @@ This log tracks regression verification across each phase of the systematic stab
   - UDP loopback packet transmission and reception verified.
   - Overall test suite: 12 passed.
 
+## Phase 5 — API Documentation & Route Normalization (BUG-006)
+* Status: PASS
+* Actions:
+  - Added backward-compatible legacy route aliases in `api.py` (`/status`, `/start`, `/stop`, `/data/imsis`, `/data/bursts`, `/update-codes`, `/health`) mounted before SPA/static fallback to prevent 404/405 errors.
+  - Updated `skytracker_onboard/README.md` to document canonical `/api/...` routes alongside legacy aliases.
+  - Created automated test suite `tests/test_api.py`.
+* Verification:
+  - `pytest tests/test_api.py`: canonical and legacy endpoints tested and verified identical behavior.
+  - Tested `/status`, `/start`, `/stop`, `/data/imsis`, `/data/bursts`, `/health`.
+

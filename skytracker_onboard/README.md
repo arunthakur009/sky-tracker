@@ -43,12 +43,12 @@ sudo python3 api.py
 
 ## API Endpoints
 
-Once running, you can connect from any web client or terminal to control the system:
+Once running, you can connect from any web client or terminal to control the system. All canonical endpoints use the `/api/` prefix (legacy routes without `/api/` are maintained as backward-compatible aliases):
 
-### 1. `GET /status`
-Check if the sub-processes are running.
+### 1. `GET /api/status` (Legacy alias: `GET /status`)
+Check the SDR state machine and running process status.
 ```bash
-curl http://localhost:8000/status
+curl http://localhost:8000/api/status
 ```
 Response:
 ```json
@@ -57,30 +57,51 @@ Response:
     "scan_livemon": "stopped",
     "imsi_catcher": "stopped",
     "gsm_node": "stopped"
-  }
+  },
+  "mode": "IDLE",
+  "sdr_locked": false
 }
 ```
 
-### 2. `POST /start`
-Kick off the entire SDR workflow.
+### 2. `POST /api/start` (Legacy alias: `POST /start`)
+Kick off the default SDR workflow (IMSI tracking with tower hopping).
 ```bash
-curl -X POST http://localhost:8000/start
+curl -X POST http://localhost:8000/api/start
+```
+*Note: Use `POST /api/start/imsi` for IMSI catching mode or `POST /api/start/node` for spectrum sweeping mode.*
+
+### 3. `GET /api/data/imsis?limit=100` (Legacy alias: `GET /data/imsis`)
+Get the latest 100 IMSI intercepts directly from SQLite.
+```bash
+curl http://localhost:8000/api/data/imsis?limit=100
 ```
 
-### 3. `GET /data/imsis?limit=100`
-Get the latest 100 IMSI intercepts. This parses the local SQLite directly.
+### 4. `GET /api/data/bursts?limit=10` (Legacy alias: `GET /data/bursts`)
+Get the latest RF power bursts detected by the node.
 ```bash
-curl http://localhost:8000/data/imsis
+curl http://localhost:8000/api/data/bursts?limit=10
 ```
 
-### 4. `POST /stop`
-Gracefully kill all tracking processes and cleanup SDR hardware locks.
+### 5. `POST /api/stop` (Legacy alias: `POST /stop`)
+Gracefully kill all tracking processes and release SDR hardware locks.
 ```bash
-curl -X POST http://localhost:8000/stop
+curl -X POST http://localhost:8000/api/stop
 ```
 
-### 5. `POST /update-codes`
-Runs an asynchronous scrape to refresh Mobile Country Codes in `mcc_codes.json`.
+### 6. `POST /api/update-codes` (Legacy alias: `POST /update-codes`)
+Runs an asynchronous scrape to refresh Mobile Country Codes in `src/mcc_codes.json`.
 ```bash
-curl -X POST http://localhost:8000/update-codes
+curl -X POST http://localhost:8000/api/update-codes
+```
+
+### 7. `GET /api/logs?lines=50`
+Return recent log entries across all background SDR processes.
+```bash
+curl http://localhost:8000/api/logs?lines=50
+```
+
+### 8. `GET /api/health` (Legacy alias: `GET /health`)
+Simple API health check.
+```bash
+curl http://localhost:8000/api/health
 ```

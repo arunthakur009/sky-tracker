@@ -271,6 +271,35 @@ FAVICON_SVG = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
 async def favicon():
     return Response(content=FAVICON_SVG, media_type="image/svg+xml")
 
+# ---- Backward-compatible legacy route aliases (BUG-006) ----
+@app.get("/status")
+async def get_status_legacy():
+    return await get_status()
+
+@app.post("/start")
+async def start_tracking_legacy():
+    return await start_tracking()
+
+@app.post("/stop")
+async def stop_tracking_legacy():
+    return await stop_tracking()
+
+@app.get("/data/imsis")
+async def get_imsis_legacy(limit: int = 100):
+    return await get_imsis(limit=limit)
+
+@app.get("/data/bursts")
+async def get_bursts_legacy(limit: int = 10):
+    return await get_bursts(limit=limit)
+
+@app.post("/update-codes")
+async def update_mcc_codes_legacy(background_tasks: BackgroundTasks):
+    return await update_mcc_codes(background_tasks=background_tasks)
+
+@app.get("/health")
+async def health_legacy():
+    return await health()
+
 if os.path.exists(DASHBOARD_DIR):
     @app.get("/")
     async def serve_dashboard():
