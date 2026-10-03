@@ -4,6 +4,7 @@ console.log("SkyTracker Frontend Initializing. API_BASE:", API_BASE);
 // Map & UI State
 let leafletMap = null;
 let cellMarkers = {}; 
+let cachedImsis = [];
 
 // State
 let pollingInterval = null;
@@ -118,9 +119,18 @@ function setupEventListeners() {
     if (btnMap && mapModal) {
         btnMap.addEventListener('click', () => {
             mapModal.classList.remove('hidden');
-            if (leafletMap) {
-                setTimeout(() => { leafletMap.invalidateSize(); }, 200); 
+            // Lazy-initialize map on modal open (BUG-003)
+            if (!leafletMap) {
+                initMap();
             }
+            setTimeout(() => {
+                if (leafletMap) {
+                    leafletMap.invalidateSize();
+                }
+                if (cachedImsis && cachedImsis.length > 0) {
+                    updateMap(cachedImsis);
+                }
+            }, 150);
         });
     }
 
@@ -129,6 +139,13 @@ function setupEventListeners() {
             mapModal.classList.add('hidden');
         });
     }
+
+    // Dynamic resize handler to prevent gray tiles and layout glitches
+    window.addEventListener('resize', () => {
+        if (leafletMap && mapModal && !mapModal.classList.contains('hidden')) {
+            leafletMap.invalidateSize();
+        }
+    });
 }
 
 async function fetchHeartbeat() {
@@ -146,6 +163,7 @@ async function fetchHeartbeat() {
             
             // 2. Update IMSI Table & Map (BUG-011: pass real database metrics)
             if (data.imsis) {
+                cachedImsis = data.imsis;
                 renderTable(data.imsis, data.metrics);
                 updateMap(data.imsis);
             } else if (data.metrics) {
@@ -204,6 +222,7 @@ async function fetchData() {
         const response = await fetch(`${API_BASE}/data/imsis?limit=50`);
         if (response.ok) {
             const data = await response.json();
+            cachedImsis = data.imsis || [];
             renderTable(data.imsis, data.metrics);
             updateMap(data.imsis);
         }
@@ -359,8 +378,14 @@ function showToast(message, type = 'info') {
 // ----------------------------------------------------
 
 function initMap() {
-    // Default location (e.g. Center of India or User's rough location)
-    // Prototype set to Hamirpur, Himachal Pradesh
+    if (typeof L === 'undefined') {
+        console.warn("Leaflet library not loaded yet.");
+        return;
+    }
+    const mapContainer = document.getElementById('map-container');
+    if (!mapContainer || leafletMap) return;
+
+    // Default location: Hamirpur, Himachal Pradesh (Observation Baseline)
     leafletMap = L.map('map-container').setView([31.6862, 76.5213], 13);
 
     L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
@@ -428,12 +453,15 @@ function updateMap(imsis) {
         const tmsiListHTML = Array.from(mObj.data.tmsis).map(t => `<li>${escapeHTML(t)}</li>`).join('');
         
         const popupContent = `
-            <div class="popup-tower-title">${escapeHTML(mObj.data.operator || 'Unknown Network')}</div>
+            <div class="popup-tower-title">RF Observation Node: ${escapeHTML(mObj.data.operator || 'Unknown Network')}</div>
             <div style="margin-bottom: 8px;">
                 <strong>Cell ID:</strong> ${mObj.data.cell} <br/>
                 <strong>LAC:</strong> ${mObj.data.lac} <br/>
-                <strong>Nodes Detected:</strong> ${mObj.data.tmsis.size}
+                <strong>MCC / MNC:</strong> ${mObj.data.mcc} / ${mObj.data.mnc} <br/>
+                <strong>Nodes Detected:</strong> ${mObj.data.tmsis.size} <br/>
+                <span style="font-size: 0.75rem; color: #888;">Status: Hash-Approximated RF Node</span>
             </div>
+            <div style="font-size: 0.85rem; font-weight: bold; margin-bottom: 4px;">Detected Subscribers:</div>
             <ul class="popup-tower-list">
                 ${tmsiListHTML}
             </ul>

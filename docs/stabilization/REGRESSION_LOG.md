@@ -102,6 +102,18 @@ This log tracks regression verification across each phase of the systematic stab
   - Verified limit=50 returns exactly 50 rows while metrics.total_observations reports 51, 500, and 5000 accurately.
   - Full test suite: 29 passed.
 
+## Phase 9 — Dashboard Map Lifecycle & Data Labeling (BUG-003)
+* Status: PASS
+* Actions:
+  - Fixed Leaflet map lifecycle in `web_dashboard/script.js`: lazy-initialized Leaflet container when the modal is opened, avoiding hidden-DOM dimension collapse.
+  - Implemented `invalidateSize()` after modal transition (150ms) and added dynamic `resize` window listener to eliminate gray tile distortion.
+  - Added observation caching (`cachedImsis`) so markers render immediately upon modal opening even before the next background polling cycle.
+  - Relabeled map interface from "Cell Tower Locator" to "RF Observation Locator" with explicit disclaimer notes that coordinates represent hash-approximated observation baselines pending field GPS / OpenCelliD integration.
+* Verification:
+  - Verified `initMap` idempotency and guarded initialization against multiple invocations.
+  - Full test suite: 29 passed.
+
+
 
 
 

@@ -37,7 +37,7 @@
                         <span class="btn-text">Update Codes</span>
                     </button>
                     <button id="btn-map" class="btn btn-primary" style="background-color: var(--warning-color);">
-                        <span class="btn-text">Open Map Locator</span>
+                        <span class="btn-text">Open RF Map</span>
                     </button>
                 </div>
             </div>
@@ -112,7 +112,10 @@
     <div id="map-modal" class="modal hidden">
         <div class="modal-content">
             <header class="modal-header">
-                <h2>Cell Tower Locator</h2>
+                <div>
+                    <h2>RF Observation Locator</h2>
+                    <p class="modal-subtitle">Approximated RF Observation Hash (Field GPS / Base Station Resolution Pending)</p>
+                </div>
                 <button id="btn-close-map" class="btn-close">&times;</button>
             </header>
             <div id="map-container" class="map-container"></div>
