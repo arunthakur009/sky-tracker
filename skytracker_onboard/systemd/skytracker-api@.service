@@ -1,0 +1,37 @@
+# ==============================================================================
+# SkyTracker Central API & SDR Orchestration Service Template
+# ==============================================================================
+# UNVERIFIED — Raspberry Pi required
+#
+# Usage:
+#   sudo cp skytracker-api@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable skytracker-api@<username>.service
+#   sudo systemctl start skytracker-api@<username>.service
+#
+# Architecture:
+#   mosquitto.service
+#         ↓
+#   skytracker-api@<user>.service
+#         ↓
+#   Managed Radio Processes (SDRManager single-device state machine)
+# ==============================================================================
+
+[Unit]
+Description=SkyTracker Central API & SDR Orchestrator
+After=network.target mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+Type=simple
+User=%I
+WorkingDirectory=/home/%I/sky-tracker/skytracker_onboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/%I/sky-tracker/skytracker_onboard/venv/bin/python api.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

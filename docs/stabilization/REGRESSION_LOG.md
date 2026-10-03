@@ -139,6 +139,21 @@ This log tracks regression verification across each phase of the systematic stab
   - `pytest tests/test_startup.py`: 1 passed.
   - Full test suite: 31 passed.
 
+## Phase 12 — Raspberry Pi Deployment Preparation (BUG-008)
+* Status: PASS (Static analysis & configuration verified; physical deployment marked UNVERIFIED — Raspberry Pi required)
+* Actions:
+  - Removed all hardcoded `/home/arun/` paths and `User=arun` from systemd unit files in `skytracker_onboard/systemd/`.
+  - Created parameterized template `skytracker-api@.service` utilizing `%I` substitution to support arbitrary usernames.
+  - Positioned `skytracker-api` as the primary orchestrator depending on `mosquitto.service`.
+  - Removed `WantedBy=multi-user.target` from `skytracker-gsm.service` to prevent boot-time SDR hardware contention on single-SDR setups.
+  - Created `skytracker_onboard/systemd/install_systemd.sh` helper to generate clean unit files dynamically for any target user and directory.
+  - Created automated test `tests/test_systemd.py`.
+* Verification:
+  - `pytest tests/test_systemd.py`: 3 passed.
+  - Full test suite: 34 passed.
+  - Physical boot status remains: `UNVERIFIED — Raspberry Pi required`.
+
+
 
 
 
