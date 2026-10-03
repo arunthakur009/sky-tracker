@@ -153,6 +153,20 @@ This log tracks regression verification across each phase of the systematic stab
   - Full test suite: 34 passed.
   - Physical boot status remains: `UNVERIFIED — Raspberry Pi required`.
 
+## Phase 13 — Wi-Fi AP Interface Auto-Detection & Parameterization (BUG-012)
+* Status: PASS (Static analysis & argument validation verified; physical AP radio & DHCP marked UNVERIFIED — Raspberry Pi required)
+* Actions:
+  - Updated `skytracker_onboard/setup_ap.sh` to accept an optional wireless interface parameter (`$1`).
+  - Added automatic Wi-Fi interface detection via `nmcli` and sysfs network class fallback when no interface is provided.
+  - Added explicit validation that the target wireless device actually exists before attempting configuration.
+  - Provided clear error diagnostics when no Wi-Fi adapter is present.
+  - Created automated test `tests/test_wifi_ap.py`.
+* Verification:
+  - `pytest tests/test_wifi_ap.py`: 3 passed.
+  - Full test suite: 37 passed.
+  - Physical AP radio & DHCP status remains: `UNVERIFIED — Raspberry Pi required`.
+
+
 
 
 
