@@ -237,14 +237,18 @@ function renderTable(imsis) {
         
         const tr = document.createElement('tr');
         
-        // Use row elements from sqlite, assuming column names: stamp, imsi, mcc, mnc, operator, description
+        // BUG-004: Synchronize data contract supporting imsioperator/imsibrand and operator/description aliases
+        const opName = row.imsioperator || row.operator || '-';
+        const brand = row.imsibrand || row.description || '-';
+        const subscriberId = row.imsi ? escapeHTML(row.imsi) : (row.tmsi1 ? `<span class="tmsi-tag">TMSI: ${escapeHTML(row.tmsi1)}</span>` : '-');
+
         tr.innerHTML = `
             <td>${formatDate(row.stamp)}</td>
-            <td class="imsi-focus">${escapeHTML(row.imsi || '-')}</td>
+            <td class="imsi-focus">${subscriberId}</td>
             <td>${escapeHTML(row.mcc || '-')}</td>
             <td>${escapeHTML(row.mnc || '-')}</td>
-            <td>${escapeHTML(row.operator || '-')}</td>
-            <td>${escapeHTML(row.description || '-')}</td>
+            <td>${escapeHTML(opName)}</td>
+            <td>${escapeHTML(brand)}</td>
         `;
         tableBody.appendChild(tr);
     });
@@ -375,7 +379,7 @@ function updateMap(imsis) {
         if (!cells[cellKey]) {
             cells[cellKey] = {
                 mcc: row.mcc, mnc: row.mnc, lac: row.lac, cell: row.cell,
-                operator: row.operator,
+                operator: row.imsioperator || row.operator || 'Unknown Network',
                 tmsis: new Set()
             };
         }

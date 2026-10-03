@@ -76,8 +76,18 @@ This log tracks regression verification across each phase of the systematic stab
   - Fixed `api.py` `update_mcc_codes`: resolved `UPDATE_SCRIPT` absolutely using `os.path.join(os.path.dirname(__file__), "src", "update_codes.py")` and invoked via `PYTHON_PATH` (`sys.executable`).
   - Verified `beautifulsoup4` requirement in virtualenv and added `httpx` for test execution.
   - Tested background task execution via `/api/update-codes` and `/update-codes`.
+## Phase 7 — Frontend/Data Contract Synchronization (BUG-004)
+* Status: PASS
+* Actions:
+  - Defined explicit API data contract `format_observation_record` in `api.py` applied across `/api/data/imsis` and `/api/refresh` background cache loop.
+  - Normalized SQLite schema columns (`imsioperator`, `imsibrand`) while providing backward-compatible contract aliases (`operator`, `description`).
+  - Updated `web_dashboard/script.js` (`renderTable` and `updateMapData`) to safely read `imsioperator || operator` and `imsibrand || description`.
+  - Added TMSI fallback tag (`.tmsi-tag` in `style.css`) in the UI when IMSI is not yet demodulated.
+  - Aligned table header column labels in `web_dashboard/index.html`.
+  - Added automated contract regression test in `tests/test_api.py`.
 * Verification:
-  - `pytest tests/test_api.py`: 9 passed in 5.78s.
-  - Full suite: 21 passed.
+  - `pytest tests/test_api.py`: 9 passed.
+  - Full test suite: 22 passed.
+
 
 

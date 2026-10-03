@@ -77,6 +77,26 @@ telemetry_data = {
     }
 }
 
+def format_observation_record(row: dict) -> dict:
+    """Format and normalize observation records to maintain a robust frontend/backend contract (BUG-004)."""
+    imsioperator = row.get("imsioperator") or row.get("operator") or ""
+    imsibrand = row.get("imsibrand") or row.get("description") or ""
+    return {
+        "stamp": str(row.get("stamp") or ""),
+        "imsi": row.get("imsi"),
+        "tmsi1": row.get("tmsi1"),
+        "tmsi2": row.get("tmsi2"),
+        "imsicountry": row.get("imsicountry") or "",
+        "imsioperator": imsioperator,
+        "imsibrand": imsibrand,
+        "operator": imsioperator,       # Backward-compatible contract alias
+        "description": imsibrand,       # Backward-compatible contract alias
+        "mcc": row.get("mcc"),
+        "mnc": row.get("mnc"),
+        "lac": row.get("lac"),
+        "cell": row.get("cell"),
+    }
+
 async def update_telemetry_loop():
     """Background task to fetch data from DB safely without freezing the SDR."""
     while True:
@@ -92,7 +112,7 @@ async def update_telemetry_loop():
                 db = await database.get_async_connection(DB_FILE)
                 try:
                     cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT 50")
-                    telemetry_data["imsis"] = [dict(row) for row in await cursor.fetchall()]
+                    telemetry_data["imsis"] = [format_observation_record(dict(row)) for row in await cursor.fetchall()]
                     
                     try:
                         cursor = await db.execute("SELECT * FROM rf_bursts ORDER BY timestamp DESC LIMIT 5")
@@ -184,7 +204,7 @@ async def get_imsis(limit: int = 100):
         try:
             cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT ?", (limit,))
             rows = await cursor.fetchall()
-            return {"imsis": [dict(row) for row in rows]}
+            return {"imsis": [format_observation_record(dict(row)) for row in rows]}
         finally:
             await db.close()
     except Exception as e:

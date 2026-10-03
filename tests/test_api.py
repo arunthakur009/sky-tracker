@@ -104,3 +104,33 @@ def test_api_stop_endpoint():
     r_legacy = client.post("/stop")
     assert r_legacy.status_code == 200
     assert "stopped cleanly" in r_legacy.json()["message"]
+
+
+def test_observation_data_contract_synchronization():
+    """Verify BUG-004 fix: Observations return synchronized imsioperator/imsibrand and operator/description aliases."""
+    conn = database.get_connection(api.DB_FILE)
+    try:
+        conn.execute("""
+            INSERT INTO observations (stamp, tmsi1, tmsi2, imsi, imsicountry, imsibrand, imsioperator, mcc, mnc, lac, cell)
+            VALUES ('2026-10-03 12:00:00', '1234ABCD', '', '404450123456789', 'India', 'Bharti Airtel', 'Airtel India', '404', '45', '5501', '1204')
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+
+    res = client.get("/api/data/imsis?limit=1")
+    assert res.status_code == 200
+    imsis = res.json()["imsis"]
+    assert len(imsis) > 0
+    row = imsis[0]
+    
+    # Contract validation
+    assert row["imsi"] == "404450123456789"
+    assert row["imsioperator"] == "Airtel India"
+    assert row["imsibrand"] == "Bharti Airtel"
+    # Frontend aliases
+    assert row["operator"] == "Airtel India"
+    assert row["description"] == "Bharti Airtel"
+    assert str(row["lac"]) == "5501"
+    assert str(row["cell"]) == "1204"
+    assert row["tmsi1"] == "1234ABCD"
