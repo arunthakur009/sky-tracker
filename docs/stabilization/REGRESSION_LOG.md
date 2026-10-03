@@ -125,6 +125,21 @@ This log tracks regression verification across each phase of the systematic stab
   - `pytest tests/test_api.py`: 10 passed.
   - Full test suite: 30 passed.
 
+## Phase 11 — Startup Script Directory Independence & Process Teardown (BUG-022)
+* Status: PASS
+* Actions:
+  - Rewrote `skytracker_onboard/start.sh` to resolve all paths relative to `SCRIPT_DIR` using `BASH_SOURCE[0]` rather than relying on current working directory.
+  - Added robust Python virtual environment resolution (checking `skytracker_onboard/venv`, root `venv`, `.venv`, and system Python fallback).
+  - Created root forwarding wrapper `start.sh` so executing `./start.sh` from the repository root works seamlessly.
+  - Standardized clean SIGINT/SIGTERM process termination and port/radio hardware cleanup.
+  - Added automated test in `tests/test_startup.py` and validated execution from repo root and `skytracker_onboard/`.
+* Verification:
+  - Tested startup from repository root: API booted, `/api/health` returned 200, clean shutdown completed.
+  - Tested startup from `skytracker_onboard/`: API booted, `/api/health` returned 200, clean shutdown completed.
+  - `pytest tests/test_startup.py`: 1 passed.
+  - Full test suite: 31 passed.
+
+
 
 
 
