@@ -57,6 +57,7 @@ from sdr_manager import SDRManager, SDRMode
 
 DB_FILE = database.DB_FILE
 PYTHON_PATH = sys.executable
+UPDATE_SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "src", "update_codes.py"))
 sdr_manager = SDRManager()
 
 SDR_LOG_DIR = os.path.join(os.path.dirname(__file__), "logs")
@@ -217,7 +218,15 @@ async def get_refresh():
 async def update_mcc_codes(background_tasks: BackgroundTasks):
     """Trigger an asynchronous update of MCC/MNC codes."""
     def run_update():
-        subprocess.run(["python3", "src/update_codes.py"])
+        if os.path.exists(UPDATE_SCRIPT):
+            print(f"[*] Running carrier codes updater: {UPDATE_SCRIPT}")
+            res = subprocess.run([PYTHON_PATH, UPDATE_SCRIPT], capture_output=True, text=True)
+            if res.returncode != 0:
+                print(f"[!] Update codes failed: {res.stderr}")
+            else:
+                print(f"[*] Update codes succeeded: {res.stdout.strip()}")
+        else:
+            print(f"[!] Update script not found: {UPDATE_SCRIPT}")
     background_tasks.add_task(run_update)
     return {"message": "Update codes task started in background."}
 

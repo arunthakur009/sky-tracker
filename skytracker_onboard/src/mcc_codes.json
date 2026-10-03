@@ -385,8 +385,8 @@
       "BE"
     ],
     "13": [
-      "",
-      "CWave",
+      "Cwave",
+      "Citymesh Connect",
       "Belgium",
       "BE"
     ],
@@ -3903,7 +3903,7 @@
       "LT"
     ],
     "08": [
-      "",
+      "MEZON",
       "UAB Bitė Lietuva",
       "Lithuania",
       "LT"
@@ -5804,7 +5804,7 @@
     ],
     "12": [
       "",
-      "VENUS MOVIL, S.L. UNIPERSONAL",
+      "CHADEVA SUR 2001, S.L.U.",
       "Spain",
       "ES"
     ],
@@ -5995,8 +5995,8 @@
       "ES"
     ],
     "704": [
-      "",
-      "Amper Sistemas, S.A.U.",
+      "Orange",
+      "Orange Espagne S.A.U.",
       "Spain",
       "ES"
     ],
@@ -6021,6 +6021,12 @@
     "709": [
       "CTTI",
       "Centre de Telecomunicacions i Tecnologies de la Informació de la Generalitat de Catalunya",
+      "Spain",
+      "ES"
+    ],
+    "710": [
+      "",
+      "Autoridad Portuaria de Valencia",
       "Spain",
       "ES"
     ]
@@ -7692,6 +7698,12 @@
       "Jamaica",
       "JM"
     ],
+    "111": [
+      "FLOW",
+      "Cable & Wireless Communications",
+      "Jamaica",
+      "JM"
+    ],
     "180": [
       "FLOW",
       "Cable & Wireless Communications",
@@ -8251,8 +8263,8 @@
       "CA"
     ],
     "790": [
-      "",
-      "NetSet Communications",
+      "NetSet",
+      "Xplore Inc.",
       "Canada",
       "CA"
     ],
@@ -8293,6 +8305,12 @@
       "CA"
     ],
     "911": [
+      "",
+      "Halton Regional Police Service",
+      "Canada",
+      "CA"
+    ],
+    "912": [
       "",
       "Halton Regional Police Service",
       "Canada",
@@ -9866,7 +9884,7 @@
     ],
     "390": [
       "",
-      "Altice USA Wireless, Inc.",
+      "Optimum Communications",
       "United States of America",
       "US"
     ],
@@ -11639,7 +11657,7 @@
       "BD"
     ],
     "04": [
-      "TeleTalk",
+      "Teletalk",
       "Teletalk Bangladesh Limited",
       "Bangladesh",
       "BD"
@@ -14083,8 +14101,8 @@
       "IL"
     ],
     "11": [
-      "",
       "Merkaziya Ltd",
+      "Merkaziya Ltd.",
       "Israel",
       "IL"
     ],
@@ -14195,6 +14213,12 @@
       "C.M.G Networks",
       "Israel",
       "IL"
+    ],
+    "30": [
+      "SIMpracy",
+      "SIMPRACY Ltd.",
+      "Israel",
+      "IL"
     ]
   },
   "440": {
@@ -14278,7 +14302,7 @@
     ],
     "13": [
       "",
-      "NTT Communications Corporation",
+      "NTT DoCoMo Business, Inc.",
       "Japan",
       "JP"
     ],
@@ -14357,6 +14381,18 @@
     "26": [
       "NTT docomo",
       "NTT DoCoMo, Inc.",
+      "Japan",
+      "JP"
+    ],
+    "27": [
+      "",
+      "Rakuten Mobile, Inc.",
+      "Japan",
+      "JP"
+    ],
+    "28": [
+      "",
+      "OPTAGE Inc.",
       "Japan",
       "JP"
     ],
@@ -14589,6 +14625,24 @@
     "216": [
       "",
       "Eureka Wireless K.K.",
+      "Japan",
+      "JP"
+    ],
+    "217": [
+      "NTT docomo",
+      "NTT DoCoMo, Inc.",
+      "Japan",
+      "JP"
+    ],
+    "218": [
+      "",
+      "KDDI Corporation",
+      "Japan",
+      "JP"
+    ],
+    "219": [
+      "NTT docomo",
+      "NTT DoCoMo, Inc.",
       "Japan",
       "JP"
     ],
@@ -16064,6 +16118,18 @@
       "Australia",
       "AU/CC/CX"
     ],
+    "64": [
+      "",
+      "Roam Aussie Pty Ltd",
+      "Australia",
+      "AU/CC/CX"
+    ],
+    "65": [
+      "Digital Soul",
+      "Fear Enterprises Pty Ltd",
+      "Australia",
+      "AU/CC/CX"
+    ],
     "68": [
       "NBN",
       "NBN_Co",
@@ -16536,7 +16602,7 @@
     ],
     "11": [
       "",
-      "Interim Māori Spectrum Commission",
+      "Tū Ātea",
       "New Zealand",
       "NZ"
     ],
@@ -16554,7 +16620,7 @@
     ],
     "14": [
       "2degrees",
-      "2degrees",
+      "2degrees Lynk",
       "New Zealand",
       "NZ"
     ],
@@ -16633,8 +16699,8 @@
   },
   "515": {
     "01": [
-      "Islacom",
-      "Globe Telecom via Innove Communications",
+      "G Starlink",
+      "Globe Telecom's Innove Communications via Starlink",
       "Philippines",
       "PH"
     ],
@@ -16845,7 +16911,7 @@
       "TH"
     ],
     "02": [
-      "NT Mobile",
+      "my by NT",
       "National Telecom Public Company Limited",
       "Thailand",
       "TH"
@@ -18618,6 +18684,12 @@
       "South Africa",
       "ZA"
     ],
+    "20": [
+      "Vodacom",
+      "Vodacom Pty Ltd",
+      "South Africa",
+      "ZA"
+    ],
     "21": [
       "",
       "Cape Town Metropolitan Council",
@@ -18821,8 +18893,8 @@
       "SD"
     ],
     "05": [
-      "canar",
-      "Canar Telecom",
+      "NOW",
+      "Network of the World Ltd",
       "Sudan",
       "SD"
     ],
@@ -18883,8 +18955,8 @@
       "TZ"
     ],
     "08": [
-      "Smart",
-      "Benson Informatics Limited",
+      "extel",
+      "Telxer Enterprise Limited",
       "Tanzania",
       "TZ"
     ],
@@ -18966,9 +19038,21 @@
       "Uganda",
       "UG"
     ],
+    "05": [
+      "",
+      "Roke Telkom (Uganda) Limited",
+      "Uganda",
+      "UG"
+    ],
     "06": [
-      "Vodafone",
-      "Afrimax Uganda",
+      "",
+      "Savanna Fibre Limited",
+      "Uganda",
+      "UG"
+    ],
+    "07": [
+      "",
+      "Blue Crane Communications (U) Limited",
       "Uganda",
       "UG"
     ],
@@ -19598,9 +19682,39 @@
       "Chile",
       "CL"
     ],
+    "28": [
+      "",
+      "Airtime Chile S.p.A.",
+      "Chile",
+      "CL"
+    ],
     "29": [
+      "Movistar",
+      "Telefónica Móviles Chile",
+      "Chile",
+      "CL"
+    ],
+    "30": [
+      "Movistar",
+      "Telefónica Móviles Chile",
+      "Chile",
+      "CL"
+    ],
+    "31": [
       "Entel",
       "Entel PCS Telecomunicaciones S.A.",
+      "Chile",
+      "CL"
+    ],
+    "32": [
+      "Entel",
+      "Entel PCS Telecomunicaciones S.A.",
+      "Chile",
+      "CL"
+    ],
+    "33": [
+      "Claro",
+      "Claro Chile SpA",
       "Chile",
       "CL"
     ],
@@ -19821,6 +19935,24 @@
     "07": [
       "ring.cr",
       "Ring Centrales de Costa Rica S.A.",
+      "Costa Rica",
+      "CR"
+    ],
+    "08": [
+      "Coopelesca",
+      "Cooperativa de Electrificación Rural de San Carlos R.L.",
+      "Costa Rica",
+      "CR"
+    ],
+    "09": [
+      "Coopesantos",
+      "Cooperativa de Electrificación Rural Los Santos R.L.",
+      "Costa Rica",
+      "CR"
+    ],
+    "10": [
+      "Coopeguanacaste",
+      "Cooperativa de Electrificación Rural de Guanacaste R.L.",
       "Costa Rica",
       "CR"
     ],
@@ -20215,6 +20347,12 @@
     "04": [
       "Movistar",
       "Telefónica Móviles Venezuela",
+      "Venezuela",
+      "VE"
+    ],
+    "05": [
+      "Movistar",
+      "Telefónica Venezolana C.A.",
       "Venezuela",
       "VE"
     ],

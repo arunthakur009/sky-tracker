@@ -70,3 +70,14 @@ This log tracks regression verification across each phase of the systematic stab
   - `pytest tests/test_api.py`: canonical and legacy endpoints tested and verified identical behavior.
   - Tested `/status`, `/start`, `/stop`, `/data/imsis`, `/data/bursts`, `/health`.
 
+## Phase 6 — Carrier Code Updater Path & Dependency Repair (BUG-005)
+* Status: PASS
+* Actions:
+  - Fixed `api.py` `update_mcc_codes`: resolved `UPDATE_SCRIPT` absolutely using `os.path.join(os.path.dirname(__file__), "src", "update_codes.py")` and invoked via `PYTHON_PATH` (`sys.executable`).
+  - Verified `beautifulsoup4` requirement in virtualenv and added `httpx` for test execution.
+  - Tested background task execution via `/api/update-codes` and `/update-codes`.
+* Verification:
+  - `pytest tests/test_api.py`: 9 passed in 5.78s.
+  - Full suite: 21 passed.
+
+
