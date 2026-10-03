@@ -113,6 +113,19 @@ This log tracks regression verification across each phase of the systematic stab
   - Verified `initMap` idempotency and guarded initialization against multiple invocations.
   - Full test suite: 29 passed.
 
+## Phase 10 — Offline Field Dashboard & Local Asset Bundling (BUG-010)
+* Status: PASS
+* Actions:
+  - Bundled Leaflet 1.9.4 locally in `web_dashboard/vendor/leaflet/` (`leaflet.js`, `leaflet.css`, and marker images in `images/`).
+  - Removed remote Google Fonts CDN in `web_dashboard/index.html` and configured responsive native system font stack in `web_dashboard/style.css` to prevent air-gapped render blocking.
+  - Updated `web_dashboard/script.js` to explicitly route Leaflet marker icon asset paths to local `/vendor/leaflet/images/` assets.
+  - Implemented graceful offline degradation with `#map-offline-banner`: if internet tile requests fail in field deployment, an informative offline banner displays while RF observation markers and subscriber signals remain active.
+  - Added automated test in `tests/test_api.py` validating 0 remote CDNs in `index.html` and proper static serving of all vendor assets.
+* Verification:
+  - `pytest tests/test_api.py`: 10 passed.
+  - Full test suite: 30 passed.
+
+
 
 
 

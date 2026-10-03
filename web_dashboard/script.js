@@ -385,14 +385,38 @@ function initMap() {
     const mapContainer = document.getElementById('map-container');
     if (!mapContainer || leafletMap) return;
 
+    // Configure local marker assets so Leaflet never requests external CDNs (BUG-010)
+    try {
+        delete L.Icon.Default.prototype._getIconUrl;
+        L.Icon.Default.mergeOptions({
+            iconRetinaUrl: '/vendor/leaflet/images/marker-icon-2x.png',
+            iconUrl: '/vendor/leaflet/images/marker-icon.png',
+            shadowUrl: '/vendor/leaflet/images/marker-shadow.png',
+        });
+    } catch (e) {
+        console.warn("Error setting local Leaflet icon options:", e);
+    }
+
     // Default location: Hamirpur, Himachal Pradesh (Observation Baseline)
     leafletMap = L.map('map-container').setView([31.6862, 76.5213], 13);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
         subdomains: 'abcd',
         maxZoom: 20
-    }).addTo(leafletMap);
+    });
+
+    // Graceful offline degradation: show clear offline notice if base tiles cannot be reached
+    let tileErrorCount = 0;
+    tileLayer.on('tileerror', () => {
+        tileErrorCount++;
+        if (tileErrorCount >= 2) {
+            const banner = document.getElementById('map-offline-banner');
+            if (banner) banner.style.display = 'block';
+        }
+    });
+
+    tileLayer.addTo(leafletMap);
 }
 
 function getDummyCoordinate(mcc, mnc, lac, cell) {

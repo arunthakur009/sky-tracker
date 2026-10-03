@@ -134,3 +134,30 @@ def test_observation_data_contract_synchronization():
     assert str(row["lac"]) == "5501"
     assert str(row["cell"]) == "1204"
     assert row["tmsi1"] == "1234ABCD"
+
+
+def test_offline_dashboard_assets_and_zero_cdn_dependencies():
+    """Verify BUG-010: Dashboard assets are bundled locally with 0 external CDN dependencies."""
+    # 1. Main dashboard root serves index.html
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    html_content = r_index.text
+
+    # 2. Check for absence of runtime external CDN resource links in <head>
+    assert "googleapis.com" not in html_content
+    assert "unpkg.com" not in html_content
+    assert "cdnjs.cloudflare.com" not in html_content
+
+    # 3. Check that local vendor assets are properly served
+    r_leaflet_js = client.get("/vendor/leaflet/leaflet.js")
+    assert r_leaflet_js.status_code == 200
+    assert len(r_leaflet_js.content) > 50000
+
+    r_leaflet_css = client.get("/vendor/leaflet/leaflet.css")
+    assert r_leaflet_css.status_code == 200
+    assert len(r_leaflet_css.content) > 5000
+
+    r_marker = client.get("/vendor/leaflet/images/marker-icon.png")
+    assert r_marker.status_code == 200
+    assert r_marker.headers["content-type"].startswith("image/")
+

@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SkyTracker Dashboard</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.ico">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="/style.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+    <script src="/vendor/leaflet/leaflet.js" defer></script>
 </head>
 <body>
     <div class="app-container">
@@ -118,6 +117,9 @@
                 </div>
                 <button id="btn-close-map" class="btn-close">&times;</button>
             </header>
+            <div id="map-offline-banner" class="map-offline-banner" style="display: none;">
+                ⚠️ Field Mode (Offline): Map tiles unavailable without internet. RF observation coordinates and subscriber markers remain active.
+            </div>
             <div id="map-container" class="map-container"></div>
         </div>
     </div>
