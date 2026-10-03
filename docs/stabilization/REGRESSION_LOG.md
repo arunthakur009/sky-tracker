@@ -166,6 +166,32 @@ This log tracks regression verification across each phase of the systematic stab
   - Full test suite: 37 passed.
   - Physical AP radio & DHCP status remains: `UNVERIFIED — Raspberry Pi required`.
 
+## Phase 14 — Automated Test Suite Expansion & Real SDR Boundary Separation
+* Status: PASS
+* Actions:
+  - Created `tests/test_mqtt.py` testing telemetry JSON serialization and live loopback pub/sub with Mosquitto.
+  - Created `tests/test_hardware_sdr.py` strictly separating:
+    - `REAL HARDWARE TEST`: Blog V4 detection, tuner confirmation (R828D), and raw IQ acquisition at 900 MHz.
+    - `MOCK TEST`: Software mock validating absence detection when hardware is unplugged.
+  - Expanded test coverage across all subsystems: database, API, SDR manager, GSM packet parsing, metrics scaling, startup scripts, systemd units, carrier updater, and Wi-Fi AP.
+* Verification:
+  - `pytest tests/test_mqtt.py`: 2 passed.
+  - `pytest tests/test_hardware_sdr.py`: 3 passed (Real Blog V4 tuned and acquired non-empty IQ samples).
+  - Complete automated test suite: 42 passed in 15.88s.
+
+## Phase 15 — Regression Verification Across All Subsystems
+* Status: PASS
+* Results:
+  - 1. Python syntax check: PASS (all modules clean)
+  - 2. Import check: PASS (fastapi, scapy, paho-mqtt, gnuradio, gr-gsm, osmosdr, aiosqlite)
+  - 3. Unit tests: 42 passed across 11 test suites
+  - 4. API startup & health check: PASS
+  - 5. Dashboard startup & local vendor assets: PASS (0 external CDN dependencies)
+  - 6. Database concurrency & WAL pragma: PASS (0 locking errors)
+  - 7. MQTT pub/sub: PASS
+  - 8. RTL-SDR Blog V4 real RF acquisition: PASS
+
+
 
 
 
