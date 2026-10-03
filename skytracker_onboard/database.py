@@ -130,3 +130,32 @@ def get_aggregate_metrics(conn: sqlite3.Connection) -> Dict[str, int]:
         "unique_tmsis": unique_tmsis,
         "total_bursts": total_bursts,
     }
+
+
+async def get_async_aggregate_metrics(db: aiosqlite.Connection) -> Dict[str, int]:
+    """
+    Asynchronously queries actual database totals for dashboard metric cards.
+    Avoids client-side limit clamping.
+    """
+    c1 = await db.execute("SELECT COUNT(*) FROM observations;")
+    total_obs = (await c1.fetchone())[0]
+
+    c2 = await db.execute("SELECT COUNT(DISTINCT imsi) FROM observations WHERE imsi IS NOT NULL AND imsi != '';")
+    unique_imsis = (await c2.fetchone())[0]
+
+    c3 = await db.execute("SELECT COUNT(DISTINCT tmsi1) FROM observations WHERE tmsi1 IS NOT NULL AND tmsi1 != '';")
+    unique_tmsis = (await c3.fetchone())[0]
+
+    try:
+        c4 = await db.execute("SELECT COUNT(*) FROM rf_bursts;")
+        total_bursts = (await c4.fetchone())[0]
+    except Exception:
+        total_bursts = 0
+
+    return {
+        "total_observations": total_obs,
+        "unique_imsis": unique_imsis,
+        "unique_tmsis": unique_tmsis,
+        "total_bursts": total_bursts,
+    }
+

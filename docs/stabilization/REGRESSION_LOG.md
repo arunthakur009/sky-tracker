@@ -89,5 +89,19 @@ This log tracks regression verification across each phase of the systematic stab
   - `pytest tests/test_api.py`: 9 passed.
   - Full test suite: 22 passed.
 
+## Phase 8 — Accurate Database Metrics Aggregation (BUG-011)
+* Status: PASS
+* Actions:
+  - Implemented `get_async_aggregate_metrics` in `database.py` to calculate exact database totals (`total_observations`, `unique_imsis`, `unique_tmsis`, `total_bursts`).
+  - Integrated server-side metrics into `/api/data/imsis` and `/api/refresh` responses.
+  - Updated `web_dashboard/script.js` with `updateMetricsUI` to bind true backend aggregate numbers directly to metric cards without client-side limit clamping.
+  - Added third dashboard card for `Unique TMSIs` (`#metric-tmsis`) in `web_dashboard/index.html`.
+  - Created scaling test suite `tests/test_metrics.py` testing database scale tiers (0, 1, 49, 50, 51, 500, 5000 records).
+* Verification:
+  - `pytest tests/test_metrics.py`: 7 passed in 1.26s.
+  - Verified limit=50 returns exactly 50 rows while metrics.total_observations reports 51, 500, and 5000 accurately.
+  - Full test suite: 29 passed.
+
+
 
 

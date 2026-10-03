@@ -120,21 +120,11 @@ async def update_telemetry_loop():
                     except Exception:
                         pass
 
-                    # Aggregate counts for UI metrics
+                    # Aggregate counts for UI metrics (BUG-011)
                     try:
-                        c1 = await db.execute("SELECT COUNT(*) FROM observations")
-                        total_obs = (await c1.fetchone())[0]
-                        c2 = await db.execute("SELECT COUNT(DISTINCT imsi) FROM observations WHERE imsi IS NOT NULL AND imsi != ''")
-                        unique_imsis = (await c2.fetchone())[0]
-                        c3 = await db.execute("SELECT COUNT(DISTINCT tmsi1) FROM observations WHERE tmsi1 IS NOT NULL AND tmsi1 != ''")
-                        unique_tmsis = (await c3.fetchone())[0]
-                        telemetry_data["metrics"] = {
-                            "total_observations": total_obs,
-                            "unique_imsis": unique_imsis,
-                            "unique_tmsis": unique_tmsis
-                        }
-                    except Exception:
-                        pass
+                        telemetry_data["metrics"] = await database.get_async_aggregate_metrics(db)
+                    except Exception as me:
+                        print(f"Metrics query error: {me}")
                 finally:
                     await db.close()
         except Exception as e:
@@ -195,16 +185,20 @@ async def stop_tracking():
 
 @app.get("/api/data/imsis")
 async def get_imsis(limit: int = 100):
-    """Retrieve the latest IMSIs caught."""
+    """Retrieve the latest IMSIs caught and database aggregate metrics (BUG-011)."""
     if not os.path.exists(DB_FILE):
-        return {"imsis": []}
+        return {"imsis": [], "metrics": {"total_observations": 0, "unique_imsis": 0, "unique_tmsis": 0, "total_bursts": 0}}
 
     try:
         db = await database.get_async_connection(DB_FILE)
         try:
             cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT ?", (limit,))
             rows = await cursor.fetchall()
-            return {"imsis": [format_observation_record(dict(row)) for row in rows]}
+            metrics = await database.get_async_aggregate_metrics(db)
+            return {
+                "imsis": [format_observation_record(dict(row)) for row in rows],
+                "metrics": metrics
+            }
         finally:
             await db.close()
     except Exception as e:

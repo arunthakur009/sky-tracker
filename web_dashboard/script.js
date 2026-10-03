@@ -144,10 +144,12 @@ async function fetchHeartbeat() {
                 setApiConnected(true);
             }
             
-            // 2. Update IMSI Table & Map
+            // 2. Update IMSI Table & Map (BUG-011: pass real database metrics)
             if (data.imsis) {
-                renderTable(data.imsis);
+                renderTable(data.imsis, data.metrics);
                 updateMap(data.imsis);
+            } else if (data.metrics) {
+                updateMetricsUI(data.metrics);
             }
             
             // 3. Update RF Bursts
@@ -202,7 +204,7 @@ async function fetchData() {
         const response = await fetch(`${API_BASE}/data/imsis?limit=50`);
         if (response.ok) {
             const data = await response.json();
-            renderTable(data.imsis);
+            renderTable(data.imsis, data.metrics);
             updateMap(data.imsis);
         }
     } catch (error) {
@@ -210,31 +212,48 @@ async function fetchData() {
     }
 }
 
-function renderTable(imsis) {
-    const tableBody = document.getElementById('imsi-table-body');
+function updateMetricsUI(metrics, fallbackImsis = []) {
     const metricTotal = document.getElementById('metric-total');
     const metricUnique = document.getElementById('metric-unique');
-    
+    const metricTmsis = document.getElementById('metric-tmsis');
+
+    if (metrics && typeof metrics.total_observations === 'number') {
+        if (metricTotal) metricTotal.textContent = metrics.total_observations.toLocaleString();
+        if (metricUnique) metricUnique.textContent = metrics.unique_imsis.toLocaleString();
+        if (metricTmsis) metricTmsis.textContent = (metrics.unique_tmsis || 0).toLocaleString();
+    } else {
+        // Fallback to client-side calculation only if server metrics unavailable
+        const uniqueImsis = new Set();
+        const uniqueTmsis = new Set();
+        fallbackImsis.forEach(row => {
+            if (row.imsi) uniqueImsis.add(row.imsi);
+            if (row.tmsi1) uniqueTmsis.add(row.tmsi1);
+        });
+        if (metricTotal) metricTotal.textContent = fallbackImsis.length.toLocaleString();
+        if (metricUnique) metricUnique.textContent = uniqueImsis.size.toLocaleString();
+        if (metricTmsis) metricTmsis.textContent = uniqueTmsis.size.toLocaleString();
+    }
+}
+
+function renderTable(imsis, metrics = null) {
+    const tableBody = document.getElementById('imsi-table-body');
     if (!tableBody) return;
+
+    // Update aggregate metrics with database true totals (BUG-011)
+    updateMetricsUI(metrics, imsis || []);
 
     tableBody.innerHTML = '';
     
     if (!imsis || imsis.length === 0) {
         tableBody.innerHTML = `
             <tr class="empty-row">
-                <td colspan="6">No IMSI data captured yet.</td>
+                <td colspan="6">No recent IMSI data captured yet.</td>
             </tr>
         `;
-        metricTotal.textContent = "0";
-        metricUnique.textContent = "0";
         return;
     }
 
-    const uniqueImsis = new Set();
-
     imsis.forEach(row => {
-        uniqueImsis.add(row.imsi);
-        
         const tr = document.createElement('tr');
         
         // BUG-004: Synchronize data contract supporting imsioperator/imsibrand and operator/description aliases
@@ -252,9 +271,6 @@ function renderTable(imsis) {
         `;
         tableBody.appendChild(tr);
     });
-
-    metricTotal.textContent = imsis.length.toString();
-    metricUnique.textContent = uniqueImsis.size.toString();
 }
 
 function formatDate(isoString) {
