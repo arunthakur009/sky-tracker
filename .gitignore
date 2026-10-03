@@ -24,6 +24,10 @@ logs/*.jsonl
 skytracker_onboard/logs/*.log
 skytracker_onboard/logs/*.jsonl
 *.pid
+*.log
+gsm_log.txt
+test_results/
+
 
 # Systemd local unit overrides
 *.service.d/
