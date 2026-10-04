@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     setupEventListeners();
     
-    // Start Heartbeat polling every 10 seconds to save CPU/Heat
+    // Start Heartbeat polling every 30 seconds to save CPU/Heat (Mission-mode)
     fetchHeartbeat(); // Initial fetch
     pollingInterval = setInterval(() => {
         console.log("Mission-mode update (30s interval)...");

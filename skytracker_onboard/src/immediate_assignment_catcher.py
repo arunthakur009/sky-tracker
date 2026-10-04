@@ -47,7 +47,7 @@ def parse_immediate_assignment(pkt):
 if __name__ == "__main__":
     cli_parser = OptionParser(usage="%prog: [options]")
     cli_parser.add_option("-i", "--iface", dest="interface", default="lo", help="Network Interface (default : lo)")
-    cli_parser.add_option("-p", "--port", dest="target_port", default="4729", type="int", help="Target UDP port (default : 4729)")
+    cli_parser.add_option("-p", "--port", dest="target_port", default="4733", type="int", help="Target UDP port (default : 4733)")
     
     (opts, _) = cli_parser.parse_args()
     

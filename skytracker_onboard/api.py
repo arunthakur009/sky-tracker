@@ -73,7 +73,8 @@ telemetry_data = {
     "metrics": {
         "total_observations": 0,
         "unique_imsis": 0,
-        "unique_tmsis": 0
+        "unique_tmsis": 0,
+        "total_bursts": 0,
     }
 }
 

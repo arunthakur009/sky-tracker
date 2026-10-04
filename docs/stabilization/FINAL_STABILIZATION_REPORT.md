@@ -3,7 +3,9 @@
 **Project:** SkyTracker RF Situational Awareness & IMSI Telemetry Node  
 **Branch:** `fix/systematic-stabilization`  
 **Base Commit:** `d5e61c1`  
-**Stabilization Head Commit:** `c73ef91`  
+**Stabilization Implementation Commit:** `c73ef91` (Phase 16)  
+**Documentation Baseline Commit:** `bdbe2e0` (Phase 17)  
+**Post-Stabilization Audit Commit:** `fdda173`  
 **Date:** 2026-10-04  
 **Primary Engineer:** Agentic Software Engineer (Stabilization Lead)  
 
