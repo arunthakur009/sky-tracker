@@ -12,6 +12,7 @@ if str(BASE_DIR) not in sys.path:
 import api
 import database
 
+database.init_db(api.DB_FILE)
 client = TestClient(api.app)
 
 
@@ -108,6 +109,7 @@ def test_api_stop_endpoint():
 
 def test_observation_data_contract_synchronization():
     """Verify BUG-004 fix: Observations return synchronized imsioperator/imsibrand and operator/description aliases."""
+    database.init_db(api.DB_FILE)
     conn = database.get_connection(api.DB_FILE)
     try:
         conn.execute("""
