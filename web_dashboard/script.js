@@ -16,12 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
     
     setupEventListeners();
     
-    // Start Heartbeat polling every 30 seconds to save CPU/Heat (Mission-mode)
+    // Start Heartbeat polling every 5 seconds for live observation streaming
     fetchHeartbeat(); // Initial fetch
     pollingInterval = setInterval(() => {
-        console.log("Mission-mode update (30s interval)...");
         fetchHeartbeat();
-    }, 30000);
+    }, 5000);
 });
 
 function setupEventListeners() {
@@ -123,6 +122,13 @@ function setupEventListeners() {
             if (!leafletMap) {
                 initMap();
             }
+            if (leafletMap) {
+                leafletMap.invalidateSize();
+            }
+            // If cached observations empty, fetch immediately
+            if (!cachedImsis || cachedImsis.length === 0) {
+                fetchHeartbeat();
+            }
             setTimeout(() => {
                 if (leafletMap) {
                     leafletMap.invalidateSize();
@@ -130,7 +136,12 @@ function setupEventListeners() {
                 if (cachedImsis && cachedImsis.length > 0) {
                     updateMap(cachedImsis);
                 }
-            }, 150);
+            }, 100);
+            setTimeout(() => {
+                if (leafletMap) {
+                    leafletMap.invalidateSize();
+                }
+            }, 300);
         });
     }
 
@@ -140,12 +151,72 @@ function setupEventListeners() {
         });
     }
 
+    // Modal dismiss on backdrop click and Escape key
+    if (mapModal) {
+        mapModal.addEventListener('click', (e) => {
+            if (e.target === mapModal) {
+                mapModal.classList.add('hidden');
+            }
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && mapModal && !mapModal.classList.contains('hidden')) {
+            mapModal.classList.add('hidden');
+        }
+    });
+
     // Dynamic resize handler to prevent gray tiles and layout glitches
     window.addEventListener('resize', () => {
         if (leafletMap && mapModal && !mapModal.classList.contains('hidden')) {
             leafletMap.invalidateSize();
         }
     });
+}
+
+function mergeObservations(existingList, incomingList) {
+    if (!incomingList || incomingList.length === 0) return existingList || [];
+    if (!existingList || existingList.length === 0) return incomingList.slice();
+
+    const seenKeys = new Set();
+    const result = [];
+
+    function getRecordKey(r) {
+        if (r.id !== undefined && r.id !== null) {
+            return `id:${r.id}`;
+        }
+        return `${r.stamp}|${r.imsi || ''}|${r.tmsi1 || ''}|${r.tmsi2 || ''}|${r.cell || ''}|${r.lac || ''}|${r.mcc || ''}|${r.mnc || ''}`;
+    }
+
+    // Add incoming items (latest from backend)
+    incomingList.forEach(item => {
+        const key = getRecordKey(item);
+        if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            result.push(item);
+        }
+    });
+
+    // Retain previously cached items (accumulation)
+    existingList.forEach(item => {
+        const key = getRecordKey(item);
+        if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            result.push(item);
+        }
+    });
+
+    // Sort newest observations first (stamp DESC)
+    result.sort((a, b) => {
+        const sA = (a.stamp || '').replace(' ', 'T');
+        const sB = (b.stamp || '').replace(' ', 'T');
+        const tA = new Date(sA).getTime() || 0;
+        const tB = new Date(sB).getTime() || 0;
+        if (tA !== tB) return tB - tA;
+        if (a.id && b.id) return b.id - a.id;
+        return 0;
+    });
+
+    return result;
 }
 
 async function fetchHeartbeat() {
@@ -161,13 +232,13 @@ async function fetchHeartbeat() {
                 setApiConnected(true);
             }
             
-            // 2. Update IMSI Table & Map (BUG-011: pass real database metrics)
+            // 2. Update Observations Table & Map with accumulated records
             if (data.imsis) {
-                cachedImsis = data.imsis;
-                renderTable(data.imsis, data.metrics);
-                updateMap(data.imsis);
+                cachedImsis = mergeObservations(cachedImsis, data.imsis);
+                renderTable(cachedImsis, data.metrics);
+                updateMap(cachedImsis);
             } else if (data.metrics) {
-                updateMetricsUI(data.metrics);
+                updateMetricsUI(data.metrics, cachedImsis);
             }
             
             // 3. Update RF Bursts
@@ -217,14 +288,15 @@ function updateStatusUnknown() {
 }
 
 async function fetchData() {
-    // fetchData is now handled via Heartbeat, kept for manual triggers if needed
     try {
-        const response = await fetch(`${API_BASE}/data/imsis?limit=50`);
+        const response = await fetch(`${API_BASE}/data/imsis?limit=500`);
         if (response.ok) {
             const data = await response.json();
-            cachedImsis = data.imsis || [];
-            renderTable(data.imsis, data.metrics);
-            updateMap(data.imsis);
+            if (data.imsis) {
+                cachedImsis = mergeObservations(cachedImsis, data.imsis);
+                renderTable(cachedImsis, data.metrics);
+                updateMap(cachedImsis);
+            }
         }
     } catch (error) {
         console.error("Error fetching data:", error);
@@ -261,12 +333,17 @@ function renderTable(imsis, metrics = null) {
     // Update aggregate metrics with database true totals (BUG-011)
     updateMetricsUI(metrics, imsis || []);
 
+    const rowCountEl = document.getElementById('table-row-count');
+    if (rowCountEl) {
+        rowCountEl.textContent = `${imsis ? imsis.length.toLocaleString() : 0} observations displayed`;
+    }
+
     tableBody.innerHTML = '';
     
     if (!imsis || imsis.length === 0) {
         tableBody.innerHTML = `
             <tr class="empty-row">
-                <td colspan="6">No recent IMSI data captured yet.</td>
+                <td colspan="12">No recent observation data captured yet.</td>
             </tr>
         `;
         return;
@@ -276,17 +353,31 @@ function renderTable(imsis, metrics = null) {
         const tr = document.createElement('tr');
         
         // BUG-004: Synchronize data contract supporting imsioperator/imsibrand and operator/description aliases
-        const opName = row.imsioperator || row.operator || '-';
-        const brand = row.imsibrand || row.description || '-';
+        const opName = (row.imsioperator || row.operator || '').trim() || '-';
+        const brand = (row.imsibrand || row.description || '').trim() || '-';
         const subscriberId = row.imsi ? escapeHTML(row.imsi) : (row.tmsi1 ? `<span class="tmsi-tag">TMSI: ${escapeHTML(row.tmsi1)}</span>` : '-');
+        const imsiCol = row.imsi ? escapeHTML(row.imsi) : '-';
+        const tmsi1Col = row.tmsi1 ? `<span class="tmsi-tag">${escapeHTML(row.tmsi1)}</span>` : '-';
+        const tmsi2Col = row.tmsi2 ? `<span class="tmsi-tag">${escapeHTML(row.tmsi2)}</span>` : '-';
+        const mccCol = (row.mcc !== null && row.mcc !== undefined && row.mcc !== '') ? escapeHTML(row.mcc) : '-';
+        const mncCol = (row.mnc !== null && row.mnc !== undefined && row.mnc !== '') ? escapeHTML(row.mnc) : '-';
+        const lacCol = (row.lac !== null && row.lac !== undefined && row.lac !== '') ? escapeHTML(row.lac) : '-';
+        const cellCol = (row.cell !== null && row.cell !== undefined && row.cell !== '') ? escapeHTML(row.cell) : '-';
+        const countryCol = (row.imsicountry && String(row.imsicountry).trim()) ? escapeHTML(row.imsicountry) : '-';
 
         tr.innerHTML = `
             <td>${formatDate(row.stamp)}</td>
             <td class="imsi-focus">${subscriberId}</td>
-            <td>${escapeHTML(row.mcc || '-')}</td>
-            <td>${escapeHTML(row.mnc || '-')}</td>
+            <td>${imsiCol}</td>
+            <td>${tmsi1Col}</td>
+            <td>${tmsi2Col}</td>
+            <td>${mccCol}</td>
+            <td>${mncCol}</td>
+            <td>${lacCol}</td>
+            <td>${cellCol}</td>
             <td>${escapeHTML(opName)}</td>
             <td>${escapeHTML(brand)}</td>
+            <td>${countryCol}</td>
         `;
         tableBody.appendChild(tr);
     });
@@ -294,13 +385,14 @@ function renderTable(imsis, metrics = null) {
 
 function formatDate(isoString) {
     if (!isoString) return '-';
-    // try to parse ISO string or just return directly if it's already a formatted string
+    // parse ISO string with T separator or fallback to raw string
     try {
-        const d = new Date(isoString);
-        if (isNaN(d.getTime())) return isoString; // fallback
+        const normalized = String(isoString).replace(' ', 'T');
+        const d = new Date(normalized);
+        if (isNaN(d.getTime())) return escapeHTML(isoString);
         return d.toLocaleTimeString() + " " + d.toLocaleDateString();
     } catch {
-        return isoString;
+        return escapeHTML(isoString);
     }
 }
 
@@ -364,7 +456,7 @@ function showToast(message, type = 'info') {
     
     container.appendChild(toast);
     
-// Remove after 3 seconds
+    // Remove after 3 seconds
     setTimeout(() => {
         toast.classList.add('fade-out');
         toast.addEventListener('animationend', () => {
@@ -383,7 +475,17 @@ function initMap() {
         return;
     }
     const mapContainer = document.getElementById('map-container');
-    if (!mapContainer || leafletMap) return;
+    if (!mapContainer) return;
+
+    if (leafletMap) {
+        leafletMap.invalidateSize();
+        return;
+    }
+
+    // Safety guard to avoid Leaflet container already initialized error
+    if (mapContainer._leaflet_id) {
+        mapContainer._leaflet_id = null;
+    }
 
     // Configure local marker assets so Leaflet never requests external CDNs (BUG-010)
     try {
@@ -397,13 +499,16 @@ function initMap() {
         console.warn("Error setting local Leaflet icon options:", e);
     }
 
-    // Default location: Hamirpur, Himachal Pradesh (Observation Baseline)
-    leafletMap = L.map('map-container').setView([31.6862, 76.5213], 13);
+    // Initialize Leaflet map with zoom controls
+    leafletMap = L.map('map-container', {
+        zoomControl: true,
+        maxZoom: 19
+    }).setView([31.6862, 76.5213], 13);
 
-    const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 20
+    // Key-free OpenStreetMap tile layer (compatible with dark CSS filter)
+    const tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        maxZoom: 19
     });
 
     // Graceful offline degradation: show clear offline notice if base tiles cannot be reached
@@ -419,78 +524,154 @@ function initMap() {
     tileLayer.addTo(leafletMap);
 }
 
-function getDummyCoordinate(mcc, mnc, lac, cell) {
-    // Generates a deterministically fake coordinate based on cell ID hash.
-    // In production, you would swap this out for an OpenCelliD API fetch!
-    let cidBase = parseInt(cell) || 0;
-    if (cidBase === 0) return null; // Ignore invalid cells
-    
-    // offset from Hamirpur, Himachal Pradesh
-    let latOffset = (cidBase % 100) * 0.001;
-    let lonOffset = ((cidBase / 100) % 100) * -0.001;
-    
-    return [31.6862 + latOffset, 76.5213 + lonOffset];
+function extractValidCoordinates(row) {
+    if (!row) return null;
+    const latVal = row.lat !== undefined ? row.lat : (row.latitude !== undefined ? row.latitude : null);
+    const lonVal = row.lon !== undefined ? row.lon : (row.lng !== undefined ? row.lng : (row.longitude !== undefined ? row.longitude : null));
+
+    if (latVal !== null && lonVal !== null && latVal !== '' && lonVal !== '') {
+        const lat = parseFloat(latVal);
+        const lon = parseFloat(lonVal);
+        if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+            return [lat, lon];
+        }
+    }
+    return null;
+}
+
+function getObservationCoordinates(row) {
+    if (!row) return null;
+    // 1. Valid geocoded coordinates (GPS / OpenCelliD)
+    const validCoords = extractValidCoordinates(row);
+    if (validCoords) {
+        return { coords: validCoords, isEstimated: false };
+    }
+
+    // 2. Deterministic Cell ID hash-approximation baseline (Hamirpur base) (Requirement 9)
+    const cidBase = parseInt(row.cell) || 0;
+    if (cidBase > 0) {
+        const latOffset = (cidBase % 100) * 0.001;
+        const lonOffset = ((cidBase / 100) % 100) * -0.001;
+        return {
+            coords: [31.6862 + latOffset, 76.5213 + lonOffset],
+            isEstimated: true
+        };
+    }
+    return null;
 }
 
 function updateMap(imsis) {
-    if (!leafletMap || !imsis || imsis.length === 0) return;
+    if (!leafletMap) return;
 
-    // Aggregate by Cell ID
-    let cells = {};
+    const locationNotice = document.getElementById('map-location-notice');
+    if (!imsis || imsis.length === 0) {
+        if (locationNotice) {
+            locationNotice.style.display = 'block';
+            locationNotice.textContent = 'ℹ️ Location Unavailable: No RF observations available.';
+        }
+        return;
+    }
+
+    // Group observations by coordinates
+    const locationGroups = {};
+    let validCoordinateCount = 0;
+    let hasEstimated = false;
+    let hasReal = false;
+
     imsis.forEach(row => {
-        if (!row.cell || row.cell === 'None') return;
-        let cellKey = `${row.mcc}-${row.mnc}-${row.lac}-${row.cell}`;
-        
-        if (!cells[cellKey]) {
-            cells[cellKey] = {
-                mcc: row.mcc, mnc: row.mnc, lac: row.lac, cell: row.cell,
+        const locInfo = getObservationCoordinates(row);
+        if (!locInfo) return;
+
+        validCoordinateCount++;
+        if (locInfo.isEstimated) hasEstimated = true;
+        else hasReal = true;
+
+        const coords = locInfo.coords;
+        const locKey = `${coords[0].toFixed(5)},${coords[1].toFixed(5)}`;
+        if (!locationGroups[locKey]) {
+            locationGroups[locKey] = {
+                coords: coords,
+                isEstimated: locInfo.isEstimated,
+                cell: row.cell !== null && row.cell !== undefined ? row.cell : '-',
+                lac: row.lac !== null && row.lac !== undefined ? row.lac : '-',
+                mcc: row.mcc !== null && row.mcc !== undefined ? row.mcc : '-',
+                mnc: row.mnc !== null && row.mnc !== undefined ? row.mnc : '-',
                 operator: row.imsioperator || row.operator || 'Unknown Network',
-                tmsis: new Set()
+                brand: row.imsibrand || row.description || '-',
+                subscribers: new Set(),
+                observationCount: 0
             };
         }
-        
-        // Add the IMSI or TMSI string. If IMSI is null, fallback to tmsi1.
-        let ident = row.imsi ? `IMSI: ${row.imsi}` : `TMSI: ${row.tmsi1}`;
-        if (ident !== 'TMSI: null' && ident !== 'TMSI: -') {
-            cells[cellKey].tmsis.add(ident);
+        locationGroups[locKey].observationCount++;
+        const ident = row.imsi ? `IMSI: ${row.imsi}` : (row.tmsi1 ? `TMSI: ${row.tmsi1}` : null);
+        if (ident) {
+            locationGroups[locKey].subscribers.add(ident);
         }
     });
 
-    // Draw markers
-    Object.keys(cells).forEach(cellKey => {
-        const cData = cells[cellKey];
-        
-        // Check if marker already exists
-        if (!cellMarkers[cellKey]) {
-            const coords = getDummyCoordinate(cData.mcc, cData.mnc, cData.lac, cData.cell);
-            if (!coords) return;
-            
-            const marker = L.marker(coords).addTo(leafletMap);
-            cellMarkers[cellKey] = { marker, data: cData };
-        } else {
-            // Update the set of TMSIs
-            cellMarkers[cellKey].data.tmsis = new Set([...cellMarkers[cellKey].data.tmsis, ...cData.tmsis]);
+    if (validCoordinateCount === 0) {
+        if (locationNotice) {
+            locationNotice.style.display = 'block';
+            locationNotice.textContent = 'ℹ️ Location Unavailable: No cell observations or coordinates available to plot.';
         }
-        
-        // Refresh Popup content
-        const mObj = cellMarkers[cellKey];
-        const tmsiListHTML = Array.from(mObj.data.tmsis).map(t => `<li>${escapeHTML(t)}</li>`).join('');
-        
+        return;
+    }
+
+    if (locationNotice) {
+        if (hasReal && !hasEstimated) {
+            locationNotice.style.display = 'none';
+        } else if (hasEstimated) {
+            locationNotice.style.display = 'block';
+            locationNotice.textContent = 'ℹ️ RF Observation Nodes plotted via Cell ID hash-approximation (Hamirpur baseline) pending field GPS integration.';
+        } else {
+            locationNotice.style.display = 'none';
+        }
+    }
+
+    // Render / update markers for location groups
+    const bounds = [];
+    Object.keys(locationGroups).forEach(locKey => {
+        const group = locationGroups[locKey];
+        bounds.push(group.coords);
+
+        const subListHTML = group.subscribers.size > 0 
+            ? Array.from(group.subscribers).map(s => `<li>${escapeHTML(s)}</li>`).join('')
+            : '<li>No subscriber IDs attached</li>';
+
+        const statusLabel = group.isEstimated 
+            ? '<span style="font-size: 0.75rem; color: #888;">Status: Hash-Approximated RF Node</span>'
+            : '<span style="font-size: 0.75rem; color: #2ecc71;">Status: Geocoded RF Node</span>';
+
         const popupContent = `
-            <div class="popup-tower-title">RF Observation Node: ${escapeHTML(mObj.data.operator || 'Unknown Network')}</div>
+            <div class="popup-tower-title">RF Observation Node: ${escapeHTML(group.operator)}</div>
             <div style="margin-bottom: 8px;">
-                <strong>Cell ID:</strong> ${mObj.data.cell} <br/>
-                <strong>LAC:</strong> ${mObj.data.lac} <br/>
-                <strong>MCC / MNC:</strong> ${mObj.data.mcc} / ${mObj.data.mnc} <br/>
-                <strong>Nodes Detected:</strong> ${mObj.data.tmsis.size} <br/>
-                <span style="font-size: 0.75rem; color: #888;">Status: Hash-Approximated RF Node</span>
+                <strong>Cell ID:</strong> ${escapeHTML(group.cell)} <br/>
+                <strong>LAC:</strong> ${escapeHTML(group.lac)} <br/>
+                <strong>MCC / MNC:</strong> ${escapeHTML(group.mcc)} / ${escapeHTML(group.mnc)} <br/>
+                <strong>Brand:</strong> ${escapeHTML(group.brand)} <br/>
+                <strong>Total Observations:</strong> ${group.observationCount} <br/>
+                ${statusLabel}
             </div>
-            <div style="font-size: 0.85rem; font-weight: bold; margin-bottom: 4px;">Detected Subscribers:</div>
+            <div style="font-size: 0.85rem; font-weight: bold; margin-bottom: 4px;">Observed Identifiers:</div>
             <ul class="popup-tower-list">
-                ${tmsiListHTML}
+                ${subListHTML}
             </ul>
         `;
-        
-        mObj.marker.bindPopup(popupContent);
+
+        if (!cellMarkers[locKey]) {
+            const marker = L.marker(group.coords).addTo(leafletMap);
+            marker.bindPopup(popupContent);
+            cellMarkers[locKey] = { marker, data: group };
+        } else {
+            cellMarkers[locKey].marker.setPopupContent(popupContent);
+        }
     });
+
+    if (bounds.length > 0) {
+        if (bounds.length === 1) {
+            leafletMap.setView(bounds[0], 14);
+        } else {
+            leafletMap.fitBounds(bounds, { padding: [30, 30] });
+        }
+    }
 }

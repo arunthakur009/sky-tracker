@@ -6,7 +6,7 @@
     <title>SkyTracker Dashboard</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.ico">
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="stylesheet" href="/style.css?v=2.3.0">
     <script src="/vendor/leaflet/leaflet.js" defer></script>
 </head>
 <body>
@@ -75,24 +75,35 @@
             </header>
 
             <div class="data-container glass-panel">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Timestamp</th>
-                            <th>Subscriber ID</th>
-                            <th>MCC</th>
-                            <th>MNC</th>
-                            <th>Operator</th>
-                            <th>Brand / Network</th>
-                        </tr>
-                    </thead>
-                    <tbody id="imsi-table-body">
-                        <!-- Data will be populated here -->
-                        <tr class="empty-row">
-                            <td colspan="6">Waiting for data...</td>
-                        </tr>
-                    </tbody>
-                </table>
+                <div class="table-scroll-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Subscriber ID</th>
+                                <th>IMSI</th>
+                                <th>TMSI-1</th>
+                                <th>TMSI-2</th>
+                                <th>MCC</th>
+                                <th>MNC</th>
+                                <th>LAC</th>
+                                <th>Cell ID</th>
+                                <th>Operator</th>
+                                <th>Brand / Network</th>
+                                <th>Country</th>
+                            </tr>
+                        </thead>
+                        <tbody id="imsi-table-body">
+                            <!-- Data will be populated here -->
+                            <tr class="empty-row">
+                                <td colspan="12">Waiting for data...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="table-footer">
+                    <span id="table-row-count">0 observations displayed</span>
+                </div>
             </div>
 
             <!-- RF Activity Section -->
@@ -113,18 +124,21 @@
             <header class="modal-header">
                 <div>
                     <h2>RF Observation Locator</h2>
-                    <p class="modal-subtitle">Approximated RF Observation Hash (Field GPS / Base Station Resolution Pending)</p>
+                    <p class="modal-subtitle">RF Network & Base Station Observations (Visualized per reported coordinates)</p>
                 </div>
                 <button id="btn-close-map" class="btn-close">&times;</button>
             </header>
             <div id="map-offline-banner" class="map-offline-banner" style="display: none;">
                 ⚠️ Field Mode (Offline): Map tiles unavailable without internet. RF observation coordinates and subscriber markers remain active.
             </div>
+            <div id="map-location-notice" class="map-location-notice" style="display: none;">
+                ℹ️ Location Unavailable: RF observations in current scan do not include geocoded coordinates. Map will plot markers when valid coordinates are available.
+            </div>
             <div id="map-container" class="map-container"></div>
         </div>
     </div>
     
     <div id="toast-container" class="toast-container"></div>
-    <script src="/script.js" defer></script>
+    <script src="/script.js?v=2.3.0" defer></script>
 </body>
 </html>

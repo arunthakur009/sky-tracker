@@ -12,6 +12,7 @@ if str(BASE_DIR) not in sys.path:
 import api
 import database
 
+database.init_db(api.DB_FILE)
 client = TestClient(api.app)
 
 
@@ -108,11 +109,12 @@ def test_api_stop_endpoint():
 
 def test_observation_data_contract_synchronization():
     """Verify BUG-004 fix: Observations return synchronized imsioperator/imsibrand and operator/description aliases."""
+    database.init_db(api.DB_FILE)
     conn = database.get_connection(api.DB_FILE)
     try:
         conn.execute("""
             INSERT INTO observations (stamp, tmsi1, tmsi2, imsi, imsicountry, imsibrand, imsioperator, mcc, mnc, lac, cell)
-            VALUES ('2026-10-03 12:00:00', '1234ABCD', '', '404450123456789', 'India', 'Bharti Airtel', 'Airtel India', '404', '45', '5501', '1204')
+            VALUES ('2099-01-01 00:00:00', '1234ABCD', '', '404450123456789', 'India', 'Bharti Airtel', 'Airtel India', '404', '45', '5501', '1204')
         """)
         conn.commit()
     finally:
