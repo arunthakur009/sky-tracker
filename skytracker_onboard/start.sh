@@ -1,17 +1,30 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# ==============================================================================
+# SkyTracker Startup Script
+# Working-directory independent launcher (BUG-022)
+# ==============================================================================
 
-# Navigate to script directory to ensure relative paths work
-cd "$(dirname "$0")" || exit
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Zero Buffering: ensure all python logs are streamed immediately
 export PYTHONUNBUFFERED=1
 
+# Resolve active Python interpreter
+if [ -d "$SCRIPT_DIR/venv" ]; then
+    PYTHON_EXEC="$SCRIPT_DIR/venv/bin/python3"
+elif [ -d "$REPO_ROOT/venv" ]; then
+    PYTHON_EXEC="$REPO_ROOT/venv/bin/python3"
+elif [ -d "$REPO_ROOT/.venv" ]; then
+    PYTHON_EXEC="$REPO_ROOT/.venv/bin/python3"
+else
+    PYTHON_EXEC="$(command -v python3)"
+fi
+
 # Log directory
-LOG_DIR="$(pwd)/logs"
+LOG_DIR="$SCRIPT_DIR/logs"
 mkdir -p "$LOG_DIR"
 API_LOG="$LOG_DIR/api.log"
-SDR_LOG="$LOG_DIR/sdr.log"
-IMSI_LOG="$LOG_DIR/imsi.log"
 LOCK_FILE="$LOG_DIR/skytracker.pid"
 
 # Truncate logs on fresh start
@@ -20,69 +33,72 @@ LOCK_FILE="$LOG_DIR/skytracker.pid"
 > "$LOG_DIR/imsi_catcher.log"
 > "$LOG_DIR/gsm_node.log"
 
-# Kill any process on port 8000 (no sudo needed if we own it)
+# Clean any existing socket on port 8000 and reset SDR hardware
 fuser -k 8000/tcp 2>/dev/null || true
-bash reset_sdr.sh > /dev/null 2>&1
+if [ -f "$SCRIPT_DIR/reset_sdr.sh" ]; then
+    bash "$SCRIPT_DIR/reset_sdr.sh" > /dev/null 2>&1 || true
+fi
 
 # Setup cleanup trap
 cleanup() {
     echo ""
     echo "[*] Shutting down SkyTracker..."
-    # Kill processes tracked by PID file if it exists
     if [ -f "$LOCK_FILE" ]; then
-        xargs kill < "$LOCK_FILE" 2>/dev/null
-        rm "$LOCK_FILE"
+        xargs kill < "$LOCK_FILE" 2>/dev/null || true
+        rm -f "$LOCK_FILE"
     fi
-    # Forcefully kill remaining radio processes (no sudo; we own them)
-    pkill -9 -f grgsm_scanner 2>/dev/null
-    pkill -9 -f grgsm_livemon_headless 2>/dev/null
-    pkill -9 -f scan-and-livemon.py 2>/dev/null
-    pkill -9 -f simple_IMSI-catcher.py 2>/dev/null
+    pkill -9 -f grgsm_scanner 2>/dev/null || true
+    pkill -9 -f grgsm_livemon_headless 2>/dev/null || true
+    pkill -9 -f scan-and-livemon.py 2>/dev/null || true
+    pkill -9 -f simple_IMSI-catcher.py 2>/dev/null || true
+    pkill -9 -f gsm_node.py 2>/dev/null || true
 
     fuser -k 8000/tcp 2>/dev/null || true
-    stty sane
+    stty sane 2>/dev/null || true
     echo "[*] SkyTracker shutdown complete."
     exit 0
 }
 trap cleanup SIGINT SIGTERM
 
-# Activate the python virtual environment
-if [ -d "venv" ]; then
-    source venv/bin/activate
-fi
-
-# Start FastAPI server
-venv/bin/python3 api.py >> "$API_LOG" 2>&1 &
-echo $! > "$LOCK_FILE"
+# Start FastAPI server inside SCRIPT_DIR for reliable path resolution
+(cd "$SCRIPT_DIR" && "$PYTHON_EXEC" "$SCRIPT_DIR/api.py" >> "$API_LOG" 2>&1) &
 API_PID=$!
+echo "$API_PID" > "$LOCK_FILE"
 
 # Wait for the API to be ready
 printf "[*] Starting API server"
+READY=0
 for i in $(seq 1 15); do
-    if curl -sf http://localhost:8000/api/health > /dev/null 2>&1; then
+    if curl -sf http://127.0.0.1:8000/api/health > /dev/null 2>&1; then
+        READY=1
         break
     fi
     printf "."
     sleep 1
 done
-echo " Ready!"
 
-# Boot SDR processes via the API
+if [ "$READY" -eq 1 ]; then
+    echo " Ready!"
+else
+    echo " [!] API failed to start within timeout. Check $API_LOG"
+    cleanup
+fi
+
+# Boot default SDR pipeline via API
 echo "[*] Booting SDR processes..."
-curl -sf -X POST http://localhost:8000/api/start > /dev/null
+curl -sf -X POST http://127.0.0.1:8000/api/start > /dev/null 2>&1 || true
 
 echo ""
 echo "========================================================"
 echo "    SkyTracker is now running!"
-echo "    Dashboard:  http://$(hostname -I | awk '{print $1}'):8000/"
+echo "    Dashboard:  http://127.0.0.1:8000/"
 echo "========================================================"
 echo ""
 echo "[*] Live output below — scan_livemon.log:"
 echo "--------"
 
-# Tail the scanner log (cleanest signal of what's happening on air)
+touch "$LOG_DIR/scan_livemon.log"
 tail -f "$LOG_DIR/scan_livemon.log" &
 TAIL_PID=$!
 
-# Keep script alive
 wait "$API_PID"

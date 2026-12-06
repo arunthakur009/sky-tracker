@@ -1,0 +1,22 @@
+# ==============================================================================
+# SkyTracker Standalone MQTT Data Logger Service
+# ==============================================================================
+# UNVERIFIED — Raspberry Pi required
+# ==============================================================================
+
+[Unit]
+Description=SkyTracker MQTT Data Logger Service
+After=network.target mosquitto.service
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=%I
+WorkingDirectory=/home/%I/sky-tracker/skytracker_onboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/%I/sky-tracker/skytracker_onboard/venv/bin/python src/datalogger.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

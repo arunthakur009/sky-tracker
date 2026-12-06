@@ -119,16 +119,15 @@ class ImsiMonitor:
             self.operator = f"Unknown MNC {mnc_val}"
 
     def setup_sqlite(self, filepath):
-        import sqlite3
+        import os
+        import sys
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if base_dir not in sys.path:
+            sys.path.insert(0, base_dir)
+        import database
         print(f"[*] Attaching local SQLite Database: {filepath}")
-        self.sqlite_conn = sqlite3.connect(filepath)
-        self.sqlite_conn.text_factory = str
-        self.sqlite_conn.execute(
-            "CREATE TABLE IF NOT EXISTS observations("
-            "stamp datetime, tmsi1 text, tmsi2 text, imsi text, "
-            "imsicountry text, imsibrand text, imsioperator text, "
-            "mcc integer, mnc integer, lac integer, cell integer);"
-        )
+        database.init_db(filepath)
+        self.sqlite_conn = database.get_connection(filepath)
 
     def setup_txt_log(self, filepath):
         with open(filepath, "w") as f_out:
@@ -286,37 +285,46 @@ def extract_imsi_payload(udp_payload, monitor_inst=None):
     if not monitor_inst:
         monitor_inst = global_tracker
 
-    hdr = GSMTapHeader.from_buffer_copy(udp_payload)
+    if len(udp_payload) < ctypes.sizeof(GSMTapHeader):
+        return
+
+    try:
+        hdr = GSMTapHeader.from_buffer_copy(udp_payload)
+    except Exception:
+        return
 
     if hdr.sub_type == 0x1:
-        parse_cell_identity_packet(hdr, udp_payload, monitor_inst)
+        if len(udp_payload) >= 0x1A:
+            parse_cell_identity_packet(hdr, udp_payload, monitor_inst)
     else:
         b_array = bytearray(udp_payload)
+        if len(b_array) < 0x24:
+            return
         t_id1, t_id2, i_id1, i_id2 = "", "", "", ""
         
         msg_type = b_array[0x12]
         if msg_type == 0x21: # Paging Request Type 1
             if b_array[0x14] == 0x08 and (b_array[0x15] & 0x1) == 0x1:
                 i_id1 = b_array[0x15:0x15+8]
-                if b_array[0x10] == 0x59 and b_array[0x1E] == 0x08 and (b_array[0x1F] & 0x1) == 0x1:
+                if b_array[0x10] == 0x59 and len(b_array) > 0x27 and b_array[0x1E] == 0x08 and (b_array[0x1F] & 0x1) == 0x1:
                     i_id2 = b_array[0x1F:0x1F+8]
-                elif b_array[0x10] == 0x4d and b_array[0x1E] == 0x05 and b_array[0x1F] == 0xf4:
+                elif b_array[0x10] == 0x4d and len(b_array) > 0x24 and b_array[0x1E] == 0x05 and b_array[0x1F] == 0xf4:
                     t_id1 = b_array[0x20:0x20+4]
                 monitor_inst.process_identity(hdr.arfcn, i_id1, i_id2, t_id1, t_id2, b_array)
 
-            elif b_array[0x1B] == 0x08 and (b_array[0x1C] & 0x1) == 0x1:
+            elif len(b_array) > 0x24 and b_array[0x1B] == 0x08 and (b_array[0x1C] & 0x1) == 0x1:
                 t_id1 = b_array[0x16:0x16+4]
                 i_id2 = b_array[0x1C:0x1C+8]
                 monitor_inst.process_identity(hdr.arfcn, i_id1, i_id2, t_id1, t_id2, b_array)
 
             elif b_array[0x14] == 0x05 and (b_array[0x15] & 0x07) == 4:
                 t_id1 = b_array[0x16:0x16+4]
-                if b_array[0x1B] == 0x05 and (b_array[0x1C] & 0x07) == 4:
+                if len(b_array) > 0x21 and b_array[0x1B] == 0x05 and (b_array[0x1C] & 0x07) == 4:
                     t_id2 = b_array[0x1D:0x1D+4]
                 monitor_inst.process_identity(hdr.arfcn, i_id1, i_id2, t_id1, t_id2, b_array)
 
         elif msg_type == 0x22: # Paging Request Type 2
-            if b_array[0x1D] == 0x08 and (b_array[0x1E] & 0x1) == 0x1:
+            if len(b_array) > 0x26 and b_array[0x1D] == 0x08 and (b_array[0x1E] & 0x1) == 0x1:
                 t_id1 = b_array[0x14:0x14+4]
                 t_id2 = b_array[0x18:0x18+4]
                 i_id2 = b_array[0x1E:0x1E+8]
@@ -326,7 +334,7 @@ def launch_udp_listener(port_num, callback_ptr):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     # Increase socket buffer to 4MB to prevent 'OOOO' overruns on high-speed streams
     s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4194304)
-    s.bind(('localhost', port_num))
+    s.bind(('127.0.0.1', port_num))
     print(f"[*] Native UDP Listener bound to port {port_num}")
     while True:
         data, _ = s.recvfrom(4096)

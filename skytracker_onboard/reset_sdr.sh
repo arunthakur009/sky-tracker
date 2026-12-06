@@ -17,6 +17,7 @@ pkill -9 -f rtl_sdr 2>/dev/null
 pkill -9 -f rtl_test 2>/dev/null
 
 # 2. Force-clear the SDR data ports (fuser doesn't need sudo for user-owned sockets)
+fuser -k 4720/udp 2>/dev/null || true
 fuser -k 4729/udp 2>/dev/null || true
 fuser -k 4733/udp 2>/dev/null || true
 

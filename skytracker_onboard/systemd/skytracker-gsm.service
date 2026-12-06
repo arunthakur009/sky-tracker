@@ -1,0 +1,29 @@
+# ==============================================================================
+# SkyTracker GSM Spectrum Sweeping Service (Standalone / Manual Mode)
+# ==============================================================================
+# UNVERIFIED — Raspberry Pi required
+#
+# IMPORTANT NOTICE:
+#   On single-SDR deployments, do NOT enable this service to start at boot!
+#   Starting this service automatically will lock the RTL-SDR dongle and prevent
+#   the SkyTracker API and IMSI catching pipeline from acquiring the radio.
+#
+#   Hardware ownership is mediated through the SkyTracker API (SDRManager).
+# ==============================================================================
+
+[Unit]
+Description=SkyTracker Standalone GSM Node (Manual Invocation Only)
+After=network.target mosquitto.service skytracker-api@%I.service
+Requires=mosquitto.service
+
+[Service]
+Type=simple
+User=%I
+WorkingDirectory=/home/%I/sky-tracker/skytracker_onboard
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/%I/sky-tracker/skytracker_onboard/venv/bin/python src/gsm_node.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+# Intentionally omitted from multi-user.target to prevent SDR hardware contention

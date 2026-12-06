@@ -3,4 +3,7 @@ fastapi
 uvicorn
 aiosqlite
 scapy
+beautifulsoup4
+pytest
+httpx
 setuptools

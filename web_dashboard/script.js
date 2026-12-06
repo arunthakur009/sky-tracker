@@ -4,6 +4,7 @@ console.log("SkyTracker Frontend Initializing. API_BASE:", API_BASE);
 // Map & UI State
 let leafletMap = null;
 let cellMarkers = {}; 
+let cachedImsis = [];
 
 // State
 let pollingInterval = null;
@@ -15,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     setupEventListeners();
     
-    // Start Heartbeat polling every 10 seconds to save CPU/Heat
+    // Start Heartbeat polling every 30 seconds to save CPU/Heat (Mission-mode)
     fetchHeartbeat(); // Initial fetch
     pollingInterval = setInterval(() => {
         console.log("Mission-mode update (30s interval)...");
@@ -118,9 +119,18 @@ function setupEventListeners() {
     if (btnMap && mapModal) {
         btnMap.addEventListener('click', () => {
             mapModal.classList.remove('hidden');
-            if (leafletMap) {
-                setTimeout(() => { leafletMap.invalidateSize(); }, 200); 
+            // Lazy-initialize map on modal open (BUG-003)
+            if (!leafletMap) {
+                initMap();
             }
+            setTimeout(() => {
+                if (leafletMap) {
+                    leafletMap.invalidateSize();
+                }
+                if (cachedImsis && cachedImsis.length > 0) {
+                    updateMap(cachedImsis);
+                }
+            }, 150);
         });
     }
 
@@ -129,6 +139,13 @@ function setupEventListeners() {
             mapModal.classList.add('hidden');
         });
     }
+
+    // Dynamic resize handler to prevent gray tiles and layout glitches
+    window.addEventListener('resize', () => {
+        if (leafletMap && mapModal && !mapModal.classList.contains('hidden')) {
+            leafletMap.invalidateSize();
+        }
+    });
 }
 
 async function fetchHeartbeat() {
@@ -144,10 +161,13 @@ async function fetchHeartbeat() {
                 setApiConnected(true);
             }
             
-            // 2. Update IMSI Table & Map
+            // 2. Update IMSI Table & Map (BUG-011: pass real database metrics)
             if (data.imsis) {
-                renderTable(data.imsis);
+                cachedImsis = data.imsis;
+                renderTable(data.imsis, data.metrics);
                 updateMap(data.imsis);
+            } else if (data.metrics) {
+                updateMetricsUI(data.metrics);
             }
             
             // 3. Update RF Bursts
@@ -202,7 +222,8 @@ async function fetchData() {
         const response = await fetch(`${API_BASE}/data/imsis?limit=50`);
         if (response.ok) {
             const data = await response.json();
-            renderTable(data.imsis);
+            cachedImsis = data.imsis || [];
+            renderTable(data.imsis, data.metrics);
             updateMap(data.imsis);
         }
     } catch (error) {
@@ -210,47 +231,65 @@ async function fetchData() {
     }
 }
 
-function renderTable(imsis) {
-    const tableBody = document.getElementById('imsi-table-body');
+function updateMetricsUI(metrics, fallbackImsis = []) {
     const metricTotal = document.getElementById('metric-total');
     const metricUnique = document.getElementById('metric-unique');
-    
+    const metricTmsis = document.getElementById('metric-tmsis');
+
+    if (metrics && typeof metrics.total_observations === 'number') {
+        if (metricTotal) metricTotal.textContent = metrics.total_observations.toLocaleString();
+        if (metricUnique) metricUnique.textContent = metrics.unique_imsis.toLocaleString();
+        if (metricTmsis) metricTmsis.textContent = (metrics.unique_tmsis || 0).toLocaleString();
+    } else {
+        // Fallback to client-side calculation only if server metrics unavailable
+        const uniqueImsis = new Set();
+        const uniqueTmsis = new Set();
+        fallbackImsis.forEach(row => {
+            if (row.imsi) uniqueImsis.add(row.imsi);
+            if (row.tmsi1) uniqueTmsis.add(row.tmsi1);
+        });
+        if (metricTotal) metricTotal.textContent = fallbackImsis.length.toLocaleString();
+        if (metricUnique) metricUnique.textContent = uniqueImsis.size.toLocaleString();
+        if (metricTmsis) metricTmsis.textContent = uniqueTmsis.size.toLocaleString();
+    }
+}
+
+function renderTable(imsis, metrics = null) {
+    const tableBody = document.getElementById('imsi-table-body');
     if (!tableBody) return;
+
+    // Update aggregate metrics with database true totals (BUG-011)
+    updateMetricsUI(metrics, imsis || []);
 
     tableBody.innerHTML = '';
     
     if (!imsis || imsis.length === 0) {
         tableBody.innerHTML = `
             <tr class="empty-row">
-                <td colspan="6">No IMSI data captured yet.</td>
+                <td colspan="6">No recent IMSI data captured yet.</td>
             </tr>
         `;
-        metricTotal.textContent = "0";
-        metricUnique.textContent = "0";
         return;
     }
 
-    const uniqueImsis = new Set();
-
     imsis.forEach(row => {
-        uniqueImsis.add(row.imsi);
-        
         const tr = document.createElement('tr');
         
-        // Use row elements from sqlite, assuming column names: stamp, imsi, mcc, mnc, operator, description
+        // BUG-004: Synchronize data contract supporting imsioperator/imsibrand and operator/description aliases
+        const opName = row.imsioperator || row.operator || '-';
+        const brand = row.imsibrand || row.description || '-';
+        const subscriberId = row.imsi ? escapeHTML(row.imsi) : (row.tmsi1 ? `<span class="tmsi-tag">TMSI: ${escapeHTML(row.tmsi1)}</span>` : '-');
+
         tr.innerHTML = `
             <td>${formatDate(row.stamp)}</td>
-            <td class="imsi-focus">${escapeHTML(row.imsi || '-')}</td>
+            <td class="imsi-focus">${subscriberId}</td>
             <td>${escapeHTML(row.mcc || '-')}</td>
             <td>${escapeHTML(row.mnc || '-')}</td>
-            <td>${escapeHTML(row.operator || '-')}</td>
-            <td>${escapeHTML(row.description || '-')}</td>
+            <td>${escapeHTML(opName)}</td>
+            <td>${escapeHTML(brand)}</td>
         `;
         tableBody.appendChild(tr);
     });
-
-    metricTotal.textContent = imsis.length.toString();
-    metricUnique.textContent = uniqueImsis.size.toString();
 }
 
 function formatDate(isoString) {
@@ -339,15 +378,45 @@ function showToast(message, type = 'info') {
 // ----------------------------------------------------
 
 function initMap() {
-    // Default location (e.g. Center of India or User's rough location)
-    // Prototype set to Hamirpur, Himachal Pradesh
+    if (typeof L === 'undefined') {
+        console.warn("Leaflet library not loaded yet.");
+        return;
+    }
+    const mapContainer = document.getElementById('map-container');
+    if (!mapContainer || leafletMap) return;
+
+    // Configure local marker assets so Leaflet never requests external CDNs (BUG-010)
+    try {
+        delete L.Icon.Default.prototype._getIconUrl;
+        L.Icon.Default.mergeOptions({
+            iconRetinaUrl: '/vendor/leaflet/images/marker-icon-2x.png',
+            iconUrl: '/vendor/leaflet/images/marker-icon.png',
+            shadowUrl: '/vendor/leaflet/images/marker-shadow.png',
+        });
+    } catch (e) {
+        console.warn("Error setting local Leaflet icon options:", e);
+    }
+
+    // Default location: Hamirpur, Himachal Pradesh (Observation Baseline)
     leafletMap = L.map('map-container').setView([31.6862, 76.5213], 13);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
         subdomains: 'abcd',
         maxZoom: 20
-    }).addTo(leafletMap);
+    });
+
+    // Graceful offline degradation: show clear offline notice if base tiles cannot be reached
+    let tileErrorCount = 0;
+    tileLayer.on('tileerror', () => {
+        tileErrorCount++;
+        if (tileErrorCount >= 2) {
+            const banner = document.getElementById('map-offline-banner');
+            if (banner) banner.style.display = 'block';
+        }
+    });
+
+    tileLayer.addTo(leafletMap);
 }
 
 function getDummyCoordinate(mcc, mnc, lac, cell) {
@@ -375,7 +444,7 @@ function updateMap(imsis) {
         if (!cells[cellKey]) {
             cells[cellKey] = {
                 mcc: row.mcc, mnc: row.mnc, lac: row.lac, cell: row.cell,
-                operator: row.operator,
+                operator: row.imsioperator || row.operator || 'Unknown Network',
                 tmsis: new Set()
             };
         }
@@ -408,12 +477,15 @@ function updateMap(imsis) {
         const tmsiListHTML = Array.from(mObj.data.tmsis).map(t => `<li>${escapeHTML(t)}</li>`).join('');
         
         const popupContent = `
-            <div class="popup-tower-title">${escapeHTML(mObj.data.operator || 'Unknown Network')}</div>
+            <div class="popup-tower-title">RF Observation Node: ${escapeHTML(mObj.data.operator || 'Unknown Network')}</div>
             <div style="margin-bottom: 8px;">
                 <strong>Cell ID:</strong> ${mObj.data.cell} <br/>
                 <strong>LAC:</strong> ${mObj.data.lac} <br/>
-                <strong>Nodes Detected:</strong> ${mObj.data.tmsis.size}
+                <strong>MCC / MNC:</strong> ${mObj.data.mcc} / ${mObj.data.mnc} <br/>
+                <strong>Nodes Detected:</strong> ${mObj.data.tmsis.size} <br/>
+                <span style="font-size: 0.75rem; color: #888;">Status: Hash-Approximated RF Node</span>
             </div>
+            <div style="font-size: 0.85rem; font-weight: bold; margin-bottom: 4px;">Detected Subscribers:</div>
             <ul class="popup-tower-list">
                 ${tmsiListHTML}
             </ul>

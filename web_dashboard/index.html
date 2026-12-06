@@ -5,10 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SkyTracker Dashboard</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.ico">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="/style.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+    <script src="/vendor/leaflet/leaflet.js" defer></script>
 </head>
 <body>
     <div class="app-container">
@@ -37,7 +36,7 @@
                         <span class="btn-text">Update Codes</span>
                     </button>
                     <button id="btn-map" class="btn btn-primary" style="background-color: var(--warning-color);">
-                        <span class="btn-text">Open Map Locator</span>
+                        <span class="btn-text">Open RF Map</span>
                     </button>
                 </div>
             </div>
@@ -68,6 +67,10 @@
                         <span class="metric-label">Unique IMSIs</span>
                         <span class="metric-value" id="metric-unique">0</span>
                     </div>
+                    <div class="metric-card">
+                        <span class="metric-label">Unique TMSIs</span>
+                        <span class="metric-value" id="metric-tmsis">0</span>
+                    </div>
                 </div>
             </header>
 
@@ -76,11 +79,11 @@
                     <thead>
                         <tr>
                             <th>Timestamp</th>
-                            <th>IMSI</th>
+                            <th>Subscriber ID</th>
                             <th>MCC</th>
                             <th>MNC</th>
-                            <th>Op Name</th>
-                            <th>Description</th>
+                            <th>Operator</th>
+                            <th>Brand / Network</th>
                         </tr>
                     </thead>
                     <tbody id="imsi-table-body">
@@ -108,9 +111,15 @@
     <div id="map-modal" class="modal hidden">
         <div class="modal-content">
             <header class="modal-header">
-                <h2>Cell Tower Locator</h2>
+                <div>
+                    <h2>RF Observation Locator</h2>
+                    <p class="modal-subtitle">Approximated RF Observation Hash (Field GPS / Base Station Resolution Pending)</p>
+                </div>
                 <button id="btn-close-map" class="btn-close">&times;</button>
             </header>
+            <div id="map-offline-banner" class="map-offline-banner" style="display: none;">
+                ⚠️ Field Mode (Offline): Map tiles unavailable without internet. RF observation coordinates and subscriber markers remain active.
+            </div>
             <div id="map-container" class="map-container"></div>
         </div>
     </div>
