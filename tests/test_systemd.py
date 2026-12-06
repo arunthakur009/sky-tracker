@@ -5,7 +5,7 @@ SYSTEMD_DIR = Path(__file__).resolve().parent.parent / "skytracker_onboard" / "s
 
 
 def test_systemd_units_no_hardcoded_user_or_paths():
-    """Verify BUG-008 fix: Systemd units must not contain hardcoded '/home/arun/' or 'User=arun'."""
+
     assert SYSTEMD_DIR.exists()
     service_files = list(SYSTEMD_DIR.glob("*.service"))
     assert len(service_files) >= 3, "Expected at least skytracker-api@, gsm, and logger services"

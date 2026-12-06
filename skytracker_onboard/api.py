@@ -82,7 +82,7 @@ def format_observation_record(row: dict) -> dict:
     """Format and normalize observation records to maintain a robust frontend/backend contract (BUG-004)."""
     imsioperator = row.get("imsioperator") or row.get("operator") or ""
     imsibrand = row.get("imsibrand") or row.get("description") or ""
-    return {
+    rec = {
         "stamp": str(row.get("stamp") or ""),
         "imsi": row.get("imsi"),
         "tmsi1": row.get("tmsi1"),
@@ -97,6 +97,14 @@ def format_observation_record(row: dict) -> dict:
         "lac": row.get("lac"),
         "cell": row.get("cell"),
     }
+    if "id" in row and row["id"] is not None:
+        rec["id"] = row["id"]
+    elif "rowid" in row and row["rowid"] is not None:
+        rec["id"] = row["rowid"]
+    for coord in ("lat", "latitude", "lon", "lng", "longitude"):
+        if coord in row and row[coord] is not None:
+            rec[coord] = row[coord]
+    return rec
 
 async def update_telemetry_loop():
     """Background task to fetch data from DB safely without freezing the SDR."""
@@ -108,11 +116,11 @@ async def update_telemetry_loop():
             telemetry_data["mode"] = mgr_status["mode"]
             telemetry_data["sdr_locked"] = mgr_status["sdr_locked"]
 
-            # 2. Fetch DB Data (latest 50 IMSIs, 5 Bursts, and aggregate metrics)
+            # 2. Fetch DB Data (latest observations, RF bursts, and aggregate metrics)
             if os.path.exists(DB_FILE):
                 db = await database.get_async_connection(DB_FILE)
                 try:
-                    cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT 50")
+                    cursor = await db.execute("SELECT rowid AS id, * FROM observations ORDER BY stamp DESC LIMIT 500")
                     telemetry_data["imsis"] = [format_observation_record(dict(row)) for row in await cursor.fetchall()]
                     
                     try:
@@ -185,15 +193,18 @@ async def stop_tracking():
     return {"message": "All SDR tracking processes stopped cleanly."}
 
 @app.get("/api/data/imsis")
-async def get_imsis(limit: int = 100):
-    """Retrieve the latest IMSIs caught and database aggregate metrics (BUG-011)."""
+async def get_imsis(limit: int = 500):
+    """Retrieve the latest observations caught and database aggregate metrics (BUG-011)."""
     if not os.path.exists(DB_FILE):
         return {"imsis": [], "metrics": {"total_observations": 0, "unique_imsis": 0, "unique_tmsis": 0, "total_bursts": 0}}
 
     try:
         db = await database.get_async_connection(DB_FILE)
         try:
-            cursor = await db.execute("SELECT * FROM observations ORDER BY stamp DESC LIMIT ?", (limit,))
+            if limit and limit > 0:
+                cursor = await db.execute("SELECT rowid AS id, * FROM observations ORDER BY stamp DESC LIMIT ?", (limit,))
+            else:
+                cursor = await db.execute("SELECT rowid AS id, * FROM observations ORDER BY stamp DESC")
             rows = await cursor.fetchall()
             metrics = await database.get_async_aggregate_metrics(db)
             return {
@@ -309,7 +320,7 @@ async def stop_tracking_legacy():
     return await stop_tracking()
 
 @app.get("/data/imsis")
-async def get_imsis_legacy(limit: int = 100):
+async def get_imsis_legacy(limit: int = 500):
     return await get_imsis(limit=limit)
 
 @app.get("/data/bursts")
@@ -325,9 +336,15 @@ async def health_legacy():
     return await health()
 
 if os.path.exists(DASHBOARD_DIR):
+    NO_CACHE_HEADERS = {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
+        "Expires": "0"
+    }
+
     @app.get("/")
     async def serve_dashboard():
-        return FileResponse(os.path.join(DASHBOARD_DIR, "index.html"))
+        return FileResponse(os.path.join(DASHBOARD_DIR, "index.html"), headers=NO_CACHE_HEADERS)
 
     @app.get("/{path:path}")
     async def serve_static(path: str):
@@ -337,7 +354,7 @@ if os.path.exists(DASHBOARD_DIR):
             
         file_path = os.path.join(DASHBOARD_DIR, path)
         if os.path.exists(file_path) and os.path.isfile(file_path):
-            return FileResponse(file_path)
+            return FileResponse(file_path, headers=NO_CACHE_HEADERS)
             
         # Fallback to index for SPA-like behavior or just 404
         raise HTTPException(status_code=404)
